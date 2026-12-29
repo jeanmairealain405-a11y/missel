@@ -94,6 +94,26 @@ button{cursor:pointer}
 .liste span>small,.titres h2 small{display:block;text-align:left;font-weight:400;margin-top:2px;line-height:1.25}
 .titres h2 small{font-size:16px;color:var(--gris)}
 
+/* Images façon missel ancien : double cadre vermillon et or, gravure posée sur le vélin */
+.pl{margin:18px auto 14px;padding:5px;width:fit-content;max-width:100%;border:2px solid var(--verm);outline:1px solid var(--orf);outline-offset:3px;background:linear-gradient(var(--velin),var(--velin)) padding-box}
+.pl img{display:block;width:auto;height:auto;max-width:100%;max-height:min(56vh,430px);margin:0 auto;border:1px solid var(--encre);mix-blend-mode:multiply}
+.pl.haut img{mix-blend-mode:normal;max-height:min(60vh,460px)}
+.pl.petit img{max-height:min(34vh,240px)}
+.pl figcaption{contain:inline-size;padding:7px 4px 3px;text-align:center;font-style:italic;color:var(--verm);font-size:17px;line-height:1.25}
+.pl small{display:block;margin-top:3px;font-style:normal;font-size:13px;color:var(--gris);overflow-wrap:anywhere}
+.vign a{gap:14px;justify-content:flex-start}
+.vign img{flex:none;width:52px;height:66px;object-fit:cover;object-position:50% 20%;border:1px solid var(--verm);outline:1px solid var(--orf);outline-offset:2px;margin:3px;mix-blend-mode:multiply}
+.vign span{flex:1}
+.st h1{margin-top:18px}
+.st+.st{margin-top:34px;border-top:2px solid var(--orf)}
+.st h2{font:700 27px/1.1 Titre,Texte,serif;color:var(--lapis)}
+.mart{margin-top:28px;border-top:2px solid var(--orf);border-bottom:2px solid var(--orf)}
+.mart summary{min-height:52px;display:flex;align-items:center;cursor:pointer;color:var(--verm);font-weight:700;font-size:19px;list-style:none;justify-content:space-between}
+.mart summary::-webkit-details-marker{display:none}
+.mart summary::after{content:"";width:9px;height:9px;border:solid var(--lapis);border-width:0 2.4px 2.4px 0;transform:rotate(45deg);margin:0 6px 4px 0}
+.mart[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.mart .lect{margin-top:4px;font-size:calc(16.5px*var(--t))}
+
 /* Mystères */
 .myst{border:2px solid var(--orf);padding:4px 12px 10px;margin:12px 0}
 .myst.ajd{border-color:var(--lapis);background:var(--velin2)}

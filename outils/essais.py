@@ -9,7 +9,7 @@ with sync_playwright() as p:
     c.route('https://api.aelf.org/**',lambda r:r.fulfill(json=AELF,headers={'access-control-allow-origin':'*'}) if aelf['on'] else r.abort())
     g.goto(U);g.wait_for_selector('.heures')
     IL=json.load(open('../data/lectures.json'))
-    H=['jour','messe','offices','lecture','lectures','prieres','carnet']+['lectures-'+t['id'] for t in IL['themes']]+[f"lecture-{t['id']}.{i}" for t in IL['themes'] for i in (0,len(t['l'])//2,len(t['l'])-1)]+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../data/prieres.json'))]
+    H=['jour','saint','saint-62','saint-vi','messe','offices','lecture','lectures','prieres','carnet']+['lectures-'+t['id'] for t in IL['themes']]+[f"lecture-{t['id']}.{i}" for t in IL['themes'] for i in (0,len(t['l'])//2,len(t['l'])-1)]+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../data/prieres.json'))]
     large=[];vide=[]
     for h in H:
         g.evaluate(f"location.hash='{h}'");g.wait_for_timeout(120)
@@ -47,14 +47,43 @@ with sync_playwright() as p:
     g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');g.click('[data-note=l]');g.wait_for_timeout(200);T('lecture notée',g.inner_text('[data-note=l]')=='Lecture faite')
     g.evaluate("location.hash='lectures-theologie'");g.wait_for_selector('.titres');g.click('.titres a');g.wait_for_selector('.lect');T('lecture ouverte depuis la liste',g.inner_text('.retour')=='Théologie')
     g.evaluate("location.hash='lecture-n.importe'");g.wait_for_timeout(300);T('mauvaise adresse de lecture sans erreur',len(g.inner_text('main'))>60)
+    # saint du jour : toute l'année 2028 (bissextile) dans les deux calendriers, puis quelques dates connues
+    import datetime
+    S=json.load(open('../data/saints.json'));I=json.load(open('../data/images.json'));mal=[];casse=[]
+    g.evaluate("location.hash='saint-62'");g.wait_for_selector('.choix')
+    KN=[('2027-01-21','62','Sainte Agnès'),('2027-12-31','62','Saint Sylvestre Ier'),('2027-02-08','vi','Saint Jérôme Émilien'),('2027-09-25','vi','Saint Nicolas de Flüe'),('2027-02-24','62','Saint Matthias'),('2028-02-25','62','Saint Matthias'),('2028-02-24','62','Pas de saint fêté ce jour'),('2027-01-03','62','Le Saint Nom de Jésus'),('2027-05-17','vi','Bienheureuse Vierge Marie'),('2026-12-30','62','Pas de saint fêté ce jour')]
+    for j,f,n in KN:
+        g.click(f'[data-reg=saint][data-v="{f}"]');g.fill('#date',j);g.wait_for_timeout(200)
+        if g.inner_text('main h1')!=n: mal.append((j,f,g.inner_text('main h1')))
+        if not g.evaluate("[...document.querySelectorAll('.pl img')].every(i=>i.complete&&i.naturalWidth>0)"): g.wait_for_timeout(500);casse+=[j] if not g.evaluate("[...document.querySelectorAll('.pl img')].every(i=>i.complete&&i.naturalWidth>0)") else []
+    T('saint du bon jour '+str(mal),not mal);T('images affichées '+str(casse),not casse)
+    fich=set(x[:-5] for x in __import__('os').listdir('../images'));T('chaque image citée existe',fich==set(I['i']) and set(I['m'].values())|set(I['v'].values())<=fich and all(x[2] in fich for D in (S['f'],S['o'],S['mo'],S['mf']) for L in D.values() for x in L if x[2]) and set(S['s'].values())<=fich)
+    T('chaque saint a une vie',all(S['v'].get(v) for D in (S['f'],S['o'],S['mo'],S['mf']) for L in D.values() for x in L for v in x[1]))
+    d=datetime.date(2028,1,1);vides=[]
+    while d.year==2028:
+        k=d.isoformat()
+        for f in ('62','vi'):
+            if g.get_attribute(f'[data-reg=saint][data-v="{f}"]','aria-pressed')!='true': g.click(f'[data-reg=saint][data-v="{f}"]');g.wait_for_timeout(120)
+            r=g.evaluate("([j,f])=>{const i=document.querySelector('#date');i.value=j;i.dispatchEvent(new Event('change',{bubbles:true}));return new Promise(r=>setTimeout(()=>r(document.querySelector('main').innerText.length+(document.documentElement.scrollWidth>360?-1e6:0)),25))}",[k,f])
+            if r<250: vides.append((k,f,r))
+        d+=datetime.timedelta(1)
+    T('un an de saints sans page vide '+str(vides[:5]),not vides)
+    g.evaluate("location.hash='jour'");g.wait_for_selector('.heures');T('deux saints dans Aujourd’hui',g.locator('.vign li').count()==2)
+    g.evaluate("location.hash='messe'");g.wait_for_selector('.pl');g.evaluate("location.hash='office-Prima'");g.wait_for_selector('.pl.haut');T('images à la messe et aux offices',True)
     # hors réseau
     g.evaluate("location.hash='jour'");g.wait_for_timeout(500)
     for _ in range(80):
         k=g.evaluate("(async()=>{const n=(await caches.keys()).find(x=>x.startsWith('missel-'));return n?(await (await caches.open(n)).keys()).filter(r=>/data\\/20/.test(r.url)).length:0})()")
         if k>=json.load(open('/tmp/nm.json')): break
         g.wait_for_timeout(500)
+    for _ in range(80):
+        ki=g.evaluate("(async()=>{const n=(await caches.keys()).find(x=>x.startsWith('missel-'));return (await (await caches.open(n)).keys()).filter(r=>/\\/images\\//.test(r.url)).length})()")
+        if ki>=len(fich): break
+        g.wait_for_timeout(500)
+    T(f'images gardées pour le hors réseau ({ki})',ki>=len(fich))
     print('mois gardés',k);c.set_offline(True);g.goto(U+'#office-Vespera');g.wait_for_selector('.txt',timeout=5000)
     T('hors réseau : vêpres du jour',len(g.inner_text('.txt'))>2000);g.evaluate("location.hash='messe'");g.wait_for_selector('#date');g.fill('#date','2027-08-15');g.wait_for_timeout(600);T('hors réseau : 15 août 2027','Signum magnum' in g.inner_text('main'))
     g.evaluate("location.hash='priere-michel'");g.wait_for_timeout(400);T('hors réseau : prières','séraphins' in g.inner_text('main'))
     g.evaluate("location.hash='lecture-spirituel.5'");g.wait_for_timeout(500);T('hors réseau : lecture',len(g.inner_text('main'))>800)
+    g.evaluate("location.hash='saint-vi'");g.wait_for_timeout(500);g.fill('#date','2028-08-14');g.wait_for_timeout(700);T('hors réseau : saint Maximilien Kolbe et son image','Kolbe' in g.inner_text('main') and g.evaluate("document.querySelector('.pl img').naturalWidth>0"))
     T('aucune erreur de script '+str(er[:3]),not er);print(sum(ok),'/',len(ok));b.close()

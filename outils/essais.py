@@ -8,7 +8,8 @@ with sync_playwright() as p:
     g=c.new_page();er=[];g.on('pageerror',lambda e:er.append(str(e)));aelf={'on':True}
     c.route('https://api.aelf.org/**',lambda r:r.fulfill(json=AELF,headers={'access-control-allow-origin':'*'}) if aelf['on'] else r.abort())
     g.goto(U);g.wait_for_selector('.heures')
-    H=['jour','messe','offices','prieres','carnet']+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../site/data/prieres.json'))]
+    IL=json.load(open('../data/lectures.json'))
+    H=['jour','messe','offices','lecture','lectures','prieres','carnet']+['lectures-'+t['id'] for t in IL['themes']]+[f"lecture-{t['id']}.{i}" for t in IL['themes'] for i in (0,len(t['l'])//2,len(t['l'])-1)]+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../data/prieres.json'))]
     large=[];vide=[]
     for h in H:
         g.evaluate(f"location.hash='{h}'");g.wait_for_timeout(120)
@@ -35,6 +36,17 @@ with sync_playwright() as p:
     g.click('[data-v=entiere]');g.wait_for_selector('#gestes');n1=len(g.inner_text('.txt'));g.click('#gestes');g.wait_for_timeout(300);T('gestes masqués',len(g.inner_text('.txt'))<n1)
     g.fill('#date','2031-01-01');g.wait_for_selector('[data-auj]');T('hors calendrier : message','Pas encore' in g.inner_text('h1'));g.click('[data-auj]');g.wait_for_timeout(300)
     g.evaluate("location.hash='carnet'");g.wait_for_selector('.taille');g.click('[data-taille=".1"]');T('texte agrandi',g.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--t')").strip()=='1.1')
+    # lecture quotidienne
+    g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');ATT={'2027-01-04':('Catéchisme de saint Pie X',1),'2027-01-05':('Théologie',1),'2027-01-06':('Philosophie chrétienne',1),'2027-01-07':('Textes du magistère',1),'2027-01-08':('Vie spirituelle',None),'2027-01-09':('La Sainte Vierge',1),'2027-01-10':('Liturgie et sacrements',1),'2027-11-28':('L’Avent',0),'2027-12-19':('L’Avent',3),'2027-12-26':('Liturgie et sacrements',None),'2028-12-24':('L’Avent',7)}
+    mal=[]
+    for j,(nom,i) in ATT.items():
+        g.fill('#date',j);g.wait_for_timeout(250);th=next(t for t in IL['themes'] if t['nom']==nom);h1=g.inner_text('h1').replace('\xa0',' ')
+        if g.inner_text('.theme')!=nom or (i is not None and h1!=th['l'][i][0].replace('\xa0',' ')) or len(g.inner_text('.lect'))<500: mal.append((j,nom,h1))
+    T('lecture du bon thème chaque jour '+str(mal),not mal)
+    g.evaluate("location.hash='jour'");g.wait_for_selector('.heures');T('lecture du jour dans Aujourd’hui',g.locator('a[href="#lecture"] small').count()==1)
+    g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');g.click('[data-note=l]');g.wait_for_timeout(200);T('lecture notée',g.inner_text('[data-note=l]')=='Lecture faite')
+    g.evaluate("location.hash='lectures-theologie'");g.wait_for_selector('.titres');g.click('.titres a');g.wait_for_selector('.lect');T('lecture ouverte depuis la liste',g.inner_text('.retour')=='Théologie')
+    g.evaluate("location.hash='lecture-n.importe'");g.wait_for_timeout(300);T('mauvaise adresse de lecture sans erreur',len(g.inner_text('main'))>60)
     # hors réseau
     g.evaluate("location.hash='jour'");g.wait_for_timeout(500)
     for _ in range(80):
@@ -44,4 +56,5 @@ with sync_playwright() as p:
     print('mois gardés',k);c.set_offline(True);g.goto(U+'#office-Vespera');g.wait_for_selector('.txt',timeout=5000)
     T('hors réseau : vêpres du jour',len(g.inner_text('.txt'))>2000);g.evaluate("location.hash='messe'");g.wait_for_selector('#date');g.fill('#date','2027-08-15');g.wait_for_timeout(600);T('hors réseau : 15 août 2027','Signum magnum' in g.inner_text('main'))
     g.evaluate("location.hash='priere-michel'");g.wait_for_timeout(400);T('hors réseau : prières','séraphins' in g.inner_text('main'))
+    g.evaluate("location.hash='lecture-spirituel.5'");g.wait_for_timeout(500);T('hors réseau : lecture',len(g.inner_text('main'))>800)
     T('aucune erreur de script '+str(er[:3]),not er);print(sum(ok),'/',len(ok));b.close()

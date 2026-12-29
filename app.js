@@ -77,19 +77,41 @@ const penitence = (j, c) => {
   if (/^Mercredi des Cendres/i.test(c[0]) || /^Vendredi Saint/i.test(c[0])) return 'Jeûne et abstinence';
   return lire(j).getDay() === 5 && c[3] !== '1re classe' ? 'Vendredi, jour de pénitence' : '';
 };
+/* ---------- Lecture quotidienne : un thème par jour de la semaine ---------- */
+const ORDRE = ['liturgie', 'catechisme', 'theologie', 'philosophie', 'magistere', 'spirituel', 'marie'], LUNDI0 = '2026-12-28';
+const ecart = (a, b) => Math.round((lire(a) - lire(b)) / 864e5);
+function lectureDu(j, I) { // toujours la même lecture pour une même date
+  const d = lire(j).getDay(), sem = Math.floor(ecart(j, LUNDI0) / 7), noel = `${j.slice(0, 4)}-12-25`;
+  if (!d && j < noel && ecart(noel, j) <= 28) { // les quatre dimanches de l'Avent
+    const l = I.themes.find(t => t.id === 'avent').l; return ['avent', (((+j.slice(0, 4) - 2027) * 4 + 4 - Math.ceil(ecart(noel, j) / 7)) % l.length + l.length) % l.length];
+  }
+  const t = I.themes.find(x => x.id === ORDRE[d]), n = t.l.length, i = (sem % n + n) % n;
+  return [t.id, t.ordre ? t.ordre[i] : i];
+}
+const auteur = (I, x) => `${I.oeuvres[x.o].a}, ${I.oeuvres[x.o].o}`;
+function pageLecture(p, cat) { // ¿ marque une question du catéchisme, # un intertitre
+  let lettre = !cat;
+  return p.map(x => {
+    if (x[0] === '¿') return `<p class="q">${esc(x.slice(1))}</p>`;
+    if (x[0] === '#') return `<h2>${esc(x.slice(2))}</h2>`;
+    const m = x.match(/^(\d+(?:\.|°)) (.*)$/s), c = lettre && /^[A-ZÀÂÉÈÊÎÔÇ]/.test(x) ? x[0] : ''; lettre = false;
+    return m ? `<p><u>${m[1]}</u> ${esc(m[2])}</p>` : c ? `<p class="lettre">${lettrine(sansAccent(c)).replace('aria-hidden="true"', `role="img" aria-label="${c}"`)}${esc(x.slice(1))}</p>` : `<p>${esc(x)}</p>`;
+  }).join('');
+}
 const entete = c => `<h1>${esc(c[0])}</h1><p class="sous">${[c[3], c[2] && `ornements ${{ blanc: 'blancs', rouge: 'rouges', vert: 'verts', violet: 'violets', rose: 'roses', noir: 'noirs' }[c[2]]}`].filter(Boolean).map(esc).join(', ')}</p>`;
 
 /* ---------- Écrans ---------- */
 const ecrans = {
-  jour() {
+  async jour() {
     const c = cal[jour]; if (!c) return navJour() + horsCal();
+    let lec = ''; try { const I = await charge('lectures'), [t, i] = lectureDu(jour, I), x = I.themes.find(y => y.id === t).l[i]; lec = `<h2>Lecture du jour</h2><ul class="liste"><li><a href="#lecture"><span>${esc(x[0])}<small>${esc(I.oeuvres[x[1]].a)}</small></span>${fl(1)}</a></li></ul>`; } catch { /* l'écran reste utilisable sans la lecture */ }
     const n = note(jour), h = new Date().getHours(), ici = jour === auj() ? HEURES.filter(x => x[2] <= h).at(-1)[0] : '';
     const mots = c[5].split(' '), p = penitence(jour, c), soir = h >= 17 || h < 3;
     const mem = c[4].filter(x => x[0] === 'Mémoire');
     return navJour() + entete(c) +
       mem.map(x => `<p class="sous">Mémoire : ${esc(x[1])}</p>`).join('') + (p ? `<p class="sous" style="color:var(--verm);font-weight:500">${p}</p>` : '') +
       (c[5] ? `<a class="enl" href="#messe">${lettrine(sansAccent(c[5][0]))}<div><b lang="la">${esc(c[5].slice(1))}</b><em>${esc(c[6])}</em><span>La messe du jour</span></div></a>` : `<p style="margin-top:18px"><a class="bt" href="#messe">La messe du jour</a></p>`) +
-      `<h2>Mes offices</h2><div class="heures">${HEURES.map(x => `<a href="#office-${x[0]}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}${x[0] === ici ? ' ici' : ''}"${(n.o || []).includes(x[0]) ? ' aria-label="' + x[1] + ', prié"' : ''}>${x[1]}</a>`).join('')}</div>` +
+      `<h2>Mes offices</h2><div class="heures">${HEURES.map(x => `<a href="#office-${x[0]}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}${x[0] === ici ? ' ici' : ''}"${(n.o || []).includes(x[0]) ? ' aria-label="' + x[1] + ', prié"' : ''}>${x[1]}</a>`).join('')}</div>` + lec +
       `<h2>Ma journée</h2><div class="bts">${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}</div>` +
       `<h2>Prières</h2><ul class="liste"><li><a href="#priere-${soir ? 'soir' : 'matin'}">Prière du ${soir ? 'soir' : 'matin'}${fl(1)}</a></li><li><a href="#priere-rosaire">Chapelet<small>${MYST[lire(jour).getDay()]}</small></a></li></ul>` +
       '<div id="installer"></div>';
@@ -118,6 +140,27 @@ const ecrans = {
     return retour('offices', 'Offices') + `<h1>${NOM[cle]}</h1><p class="sous">${long(jour)}, ${esc(titre || c[0])}</p>` + barre(k.sauts) + `<div class="txt">${k.h}</div>` +
       `<div class="bts"><button class="bt large" data-heure="${cle}" aria-pressed="${(note(jour).o || []).includes(cle)}">${(note(jour).o || []).includes(cle) ? NOM[cle] + ' : prié' : 'J’ai prié : ' + NOM[cle].toLowerCase()}</button>${s ? `<a class="bt large" style="border-width:0" href="#office-${s[0]}">${s[1]}${fl(1)}</a>` : ''}</div>`;
   },
+  async lecture(ref) {
+    const I = await charge('lectures'), libre = /^[a-z]+\.\d+$/.test(ref), [t, i] = libre ? ref.split('.') : lectureDu(jour, I), th = I.themes.find(x => x.id === t);
+    const x = th && (await charge('lecture-' + t))[+i]; if (!x) return ecrans.lectures();
+    const o = I.oeuvres[x.o], n = +i + 1 < th.l.length ? th.l[+i + 1] : null, suite = x.n && x.n[0] < x.n[1], lu = note(jour).l;
+    const min = Math.max(1, Math.round(x.p.join(' ').split(/\s+/).length / 190));
+    return (libre ? retour('lectures-' + t, th.nom) : navJour() + `<p class="theme">${esc(th.nom)}</p>`) + `<h1>${esc(x.t)}</h1><p class="sous">${esc(auteur(I, x))}${x.s ? `<br>${esc(x.s)}` : ''}${x.n ? `, ${x.n[0]} sur ${x.n[1]}` : ''}<br>${min} minute${min > 1 ? 's' : ''} de lecture</p>` +
+      `<div class="txt lect">${pageLecture(x.p, x.o === 'cat')}</div>` +
+      `<div class="bts"><button class="bt large" data-note="l" aria-pressed="${!!lu}">${lu ? 'Lecture faite' : 'J’ai fait ma lecture'}</button>${n ? `<a class="bt large" style="border-width:0" href="#lecture-${t}.${+i + 1}"><span>${suite ? 'Lire la suite' : 'Continuer : ' + esc(n[0])}</span>${fl(1)}</a>` : ''}</div>` +
+      `<p style="margin-top:6px"><a class="bt" href="#lectures">Toutes les lectures</a></p>` +
+      `<p class="src">Source : ${esc(o.a)}, ${esc(o.o)}. ${esc(o.e)}.${o.n ? ' ' + esc(o.n) : ''}${o.x ? ' Le titre de l’extrait est donné par l’appli ; le texte est celui de l’édition citée.' : ''}</p>`;
+  },
+  async lectures(t) {
+    const I = await charge('lectures'), th = I.themes.find(x => x.id === t);
+    if (!th) return retour('lecture', 'Lecture du jour') + `<h1>Toutes les lectures</h1><p class="sous">Des textes de l’Église, des saints et des docteurs, un thème par jour.</p><ul class="liste" style="margin-top:12px">${I.themes.map(x => `<li><a href="#lectures-${x.id}"><span>${esc(x.nom)}<small>${/^les/.test(x.jour) ? '' : 'le '}${x.jour}, ${x.l.length} lectures</small></span>${fl(1)}</a></li>`).join('')}</ul>`;
+    let avant = '', h = '';
+    th.l.forEach((x, i) => {
+      if (x[1] !== avant) { h += `${avant ? '</ul>' : ''}<h2>${esc(I.oeuvres[x[1]].a)}<small>${esc(I.oeuvres[x[1]].o)}</small></h2><ul class="liste">`; avant = x[1]; }
+      if (!x[3] || x[3][0] === 1) h += `<li><a href="#lecture-${t}.${i}"><span>${esc(x[0])}${x[2] || x[3] ? `<small>${esc([x[2], x[3] && `${x[3][1]} pages`].filter(Boolean).join(', '))}</small>` : ''}</span>${fl(1)}</a></li>`;
+    });
+    return retour('lectures', 'Toutes les lectures') + `<h1>${esc(th.nom)}</h1><div class="titres">${h}</ul></div>`;
+  },
   async prieres() {
     const P = await charge('prieres'), g = [...new Set(P.map(p => p.g))];
     return '<h1>Prières</h1>' + g.map(x => `<h2>${esc(x)}</h2><ul class="liste">${P.filter(p => p.g === x).map(p => `<li><a href="#priere-${p.id}">${esc(p.t)}${p.n ? `<small>${esc(p.n)}</small>` : fl(1)}</a></li>`).join('')}</ul>`).join('');
@@ -142,7 +185,7 @@ const ecrans = {
       `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}</div>` +
       `<h2>Taille du texte</h2><div class="taille"><button data-taille="-.1" aria-label="Plus petit">A−</button><button data-taille=".1" aria-label="Plus grand" style="font-size:22px">A+</button><span class="txt">Pater noster</span></div>` +
       `<h2>Sauvegarde</h2><p class="doux">Le carnet reste sur ce téléphone. Garde une copie si tu en changes.</p><div class="bts"><button class="bt" data-sauve>Enregistrer une copie</button><label class="bt" style="cursor:pointer">Reprendre une copie<input type="file" id="reprise" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>` +
-      `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel.</p>`;
+      `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel. Lectures quotidiennes : éditions anciennes libres de droits, la source est indiquée sous chaque texte.</p>`;
   }
 };
 const MYST = ['mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux'];
@@ -182,7 +225,7 @@ async function aelf() {
 let tour = 0;
 async function affiche(garde) {
   const [v, ...r] = (location.hash.slice(1) || 'jour').split('-'), f = ecrans[v] ? v : 'jour', moi = ++tour, y = scrollY;
-  const o = { office: 'offices', priere: 'prieres' }[f] || f;
+  const o = { office: 'offices', priere: 'prieres', lectures: 'lecture' }[f] || f;
   $$('#onglets a').forEach(a => a.dataset.o === o ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   let h;
   try { h = await ecrans[f](r.join('-')); } catch (e) { console.error(e); h = '<h1>Textes indisponibles</h1><p class="sous">Ils n’ont pas pu être ouverts. Vérifie le réseau, puis réessaie.</p><p style="margin-top:16px"><button class="bt" data-encore>Réessayer</button></p>'; }

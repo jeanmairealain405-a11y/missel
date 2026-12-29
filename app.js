@@ -1,0 +1,263 @@
+'use strict';
+/* Missel et bréviaire 1962. Aucune dépendance, aucun compte : le carnet reste sur l'appareil. */
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const vue = $('#vue');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HEURES = [['Matutinum', 'Matines', 0], ['Laudes', 'Laudes', 5], ['Prima', 'Prime', 7], ['Tertia', 'Tierce', 9], ['Sexta', 'Sexte', 12], ['Nona', 'None', 14], ['Vespera', 'Vêpres', 16], ['Completorium', 'Complies', 20]];
+const NOM = Object.fromEntries(HEURES.map(h => [h[0], h[1]]));
+
+/* ---------- Dates (toujours en heure locale) ---------- */
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const lire = s => { const [a, m, j] = s.split('-').map(Number); return new Date(a, m - 1, j, 12); };
+const plus = (s, n) => { const d = lire(s); d.setDate(d.getDate() + n); return iso(d); };
+const auj = () => iso(new Date());
+const long = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => { const t = lire(s).toLocaleDateString('fr-FR', o).replace(/\b1 (?=[a-zéû])/, '1er '); return t[0].toUpperCase() + t.slice(1); };
+
+/* ---------- Mémoire de l'appareil ---------- */
+const lit = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const ecrit = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { avis('Impossible d’enregistrer sur cet appareil.'); return false; } };
+let carnet = lit('missel.carnet', {});
+const reg = Object.assign({ t: 1, gestes: true, messe: 'propre', forme: '1962' }, lit('missel.reglages', {}));
+const note = j => carnet[j] || {};
+const noter = (j, k, v) => {
+  const n = { ...note(j) };
+  if (k === 'o') { const s = new Set(n.o || []); s.has(v) ? s.delete(v) : s.add(v); n.o = HEURES.map(h => h[0]).filter(h => s.has(h)); if (!n.o.length) delete n.o; }
+  else if (n[k]) delete n[k]; else n[k] = 1;
+  if (Object.keys(n).length) carnet[j] = n; else delete carnet[j];
+  ecrit('missel.carnet', carnet);
+};
+const regler = (k, v) => { reg[k] = v; ecrit('missel.reglages', reg); };
+const taille = () => document.documentElement.style.setProperty('--t', reg.t);
+let minuteur;
+function avis(t) { const a = $('#avis'); a.textContent = t; a.classList.add('vu'); clearTimeout(minuteur); minuteur = setTimeout(() => a.classList.remove('vu'), 4200); }
+
+/* ---------- Données ---------- */
+const cache = {};
+const charge = n => cache[n] ??= fetch(`data/${n}.json`).then(r => { if (!r.ok) throw Error(n); return r.json(); }).catch(e => { delete cache[n]; throw e; });
+async function textes(j, cle) {
+  const [com, m] = await Promise.all([charge('commun'), charge(j.slice(0, 7))]);
+  const li = i => i < com.length ? com[i] : m.L[i - com.length], jour = m.J[j.slice(8)];
+  return { parties: jour[cle].map(c => m.C[c].map(x => x.map(li))), titre: jour.t?.[cle] };
+}
+let cal, jour = auj();
+const messes = {}; // messe choisie les jours où il y en a plusieurs
+
+/* ---------- Mise en page des textes ---------- */
+const nu = l => l.replace(/<[^>]+>/g, '');
+const rub = l => /^<i>[^<]*<\/i>$/.test(l.trim()) && nu(l).length > 22;
+const ligne = (a, b) => {
+  if (a === undefined || b === undefined || a === b || nu(a) === nu(b)) { const x = b ?? a; return `<div class="seul${rub(x) ? ' rub' : ''}">${x}</div>`; }
+  return `<div class="l${rub(a) && rub(b) ? ' rub' : ''}"><div lang="la">${a}</div><div>${b}</div></div>`;
+};
+function paire(la, fr) {
+  if (!la.length) return fr.map(x => `<div class="seul f">${x}</div>`).join('');
+  if (la.length === fr.length) return la.map((x, i) => ligne(x, fr[i])).join('');
+  const c = (x, l) => `<div${l}>${x.map(y => `<div class="${rub(y) ? 'rub' : ''}" style="margin-bottom:.34em">${y}</div>`).join('')}</div>`;
+  return `<div class="l">${c(la, ' lang="la"')}${c(fr, '')}</div>`;
+}
+function corps(parties) {
+  const sauts = []; let n = 0;
+  const h = parties.map(([la, fr]) => {
+    const t = fr[0]?.[0] === '#' ? fr[0] : null, titre3 = x => x[0] === '#' ? `<b>${x.slice(1)}</b>` : x;
+    const a = la.slice(la[0]?.[0] === '#' ? 1 : 0).map(titre3), b = fr.slice(t ? 1 : 0).map(titre3);
+    if (t) sauts.push([`s${++n}`, t.slice(1)]);
+    return (t ? `<h2 id="s${n}">${t.slice(1)}</h2>` : '<div style="height:.7em"></div>') + paire(a, b);
+  }).join('');
+  return { h, sauts };
+}
+const barre = s => s.length > 2 ? `<div class="saut">${s.map(([i, t]) => `<a href="#${i}" data-saut="${i}">${t}</a>`).join('')}</div>` : '';
+const lettrine = c => `<svg viewBox="0 0 112 112" aria-hidden="true"><rect width="112" height="112" fill="#D9A73C"/><rect x="5" y="5" width="102" height="102" fill="#A32A1C"/><rect x="11" y="11" width="90" height="90" fill="#1D3C7A"/><g fill="none" stroke="#8FB0E0" stroke-width="1.3"><path d="M18 94C18 72 26 66 34 72C41 78 34 88 27 84M94 18C94 40 88 47 80 42C72 36 79 26 86 30M94 94C78 94 70 88 76 80C82 73 91 79 87 86M18 18C18 32 23 38 29 34C35 29 29 21 23 25"/></g><g fill="#F4D27A"><circle cx="92" cy="58" r="2.2"/><circle cx="20" cy="54" r="2.2"/><circle cx="58" cy="94" r="2.2"/></g><text x="56" y="84" text-anchor="middle" font-family="Titre,serif" font-weight="700" font-size="84" fill="#F4D27A">${esc(c)}</text></svg>`;
+const sansAccent = c => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const fl = d => `<svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="${d < 0 ? 'M10 2L2 10L10 18' : 'M2 2L10 10L2 18'}" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`;
+const navJour = () => `<div class="jour"><button data-jour="-1" aria-label="Jour précédent">${fl(-1)}</button><label><input type="date" id="date" value="${jour}" aria-label="Choisir une date"><span>${long(jour, { weekday: 'long', day: 'numeric', month: 'long', ...(jour.slice(0, 4) !== auj().slice(0, 4) && { year: 'numeric' }) })}</span></label><button data-jour="1" aria-label="Jour suivant">${fl(1)}</button></div>`;
+const retour = (h, t) => `<a class="retour" href="#${h}">${fl(-1)}${t}</a>`;
+const horsCal = () => { const k = Object.keys(cal); return `<h1>Pas encore de textes</h1><p class="sous">Le missel va du ${long(k[0], { day: 'numeric', month: 'long', year: 'numeric' }).toLowerCase()} au ${long(k.at(-1), { day: 'numeric', month: 'long', year: 'numeric' }).toLowerCase()}.</p><p style="margin-top:16px"><button class="bt" data-auj>Revenir à aujourd’hui</button></p>`; };
+const penitence = (j, c) => {
+  if (/^Mercredi des Cendres/i.test(c[0]) || /^Vendredi Saint/i.test(c[0])) return 'Jeûne et abstinence';
+  return lire(j).getDay() === 5 && c[3] !== '1re classe' ? 'Vendredi, jour de pénitence' : '';
+};
+const entete = c => `<h1>${esc(c[0])}</h1><p class="sous">${[c[3], c[2] && `ornements ${{ blanc: 'blancs', rouge: 'rouges', vert: 'verts', violet: 'violets', rose: 'roses', noir: 'noirs' }[c[2]]}`].filter(Boolean).map(esc).join(', ')}</p>`;
+
+/* ---------- Écrans ---------- */
+const ecrans = {
+  jour() {
+    const c = cal[jour]; if (!c) return navJour() + horsCal();
+    const n = note(jour), h = new Date().getHours(), ici = jour === auj() ? HEURES.filter(x => x[2] <= h).at(-1)[0] : '';
+    const mots = c[5].split(' '), p = penitence(jour, c), soir = h >= 17 || h < 3;
+    const mem = c[4].filter(x => x[0] === 'Mémoire');
+    return navJour() + entete(c) +
+      mem.map(x => `<p class="sous">Mémoire : ${esc(x[1])}</p>`).join('') + (p ? `<p class="sous" style="color:var(--verm);font-weight:500">${p}</p>` : '') +
+      (c[5] ? `<a class="enl" href="#messe">${lettrine(sansAccent(c[5][0]))}<div><b lang="la">${esc(c[5].slice(1))}</b><em>${esc(c[6])}</em><span>La messe du jour</span></div></a>` : `<p style="margin-top:18px"><a class="bt" href="#messe">La messe du jour</a></p>`) +
+      `<h2>Mes offices</h2><div class="heures">${HEURES.map(x => `<a href="#office-${x[0]}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}${x[0] === ici ? ' ici' : ''}"${(n.o || []).includes(x[0]) ? ' aria-label="' + x[1] + ', prié"' : ''}>${x[1]}</a>`).join('')}</div>` +
+      `<h2>Ma journée</h2><div class="bts">${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}</div>` +
+      `<h2>Prières</h2><ul class="liste"><li><a href="#priere-${soir ? 'soir' : 'matin'}">Prière du ${soir ? 'soir' : 'matin'}${fl(1)}</a></li><li><a href="#priere-rosaire">Chapelet<small>${MYST[lire(jour).getDay()]}</small></a></li></ul>` +
+      '<div id="installer"></div>';
+  },
+  async messe() {
+    const c = cal[jour]; if (!c) return navJour() + horsCal();
+    let h = navJour() + entete(c) + `<div class="choix">${pression('forme', '1962', 'Missel de 1962')}${pression('forme', 'vi', 'Paul VI')}</div>`;
+    if (reg.forme === 'vi') return h + '<div id="aelf"><p class="doux" style="margin-top:20px">Chargement des lectures…</p></div>';
+    const mm = c[7], no = mm && (messes[jour] || mm[0]);
+    const { parties } = await textes(jour, (reg.messe === 'propre' ? 'P' : 'M') + (mm ? no : '')), k = corps(parties);
+    if (mm) h += `<div class="choix" style="border-width:1px;margin-top:2px">${mm[1].map((t, i) => `<button data-messe="${i + 1}" aria-pressed="${no === i + 1}">${t}</button>`).join('')}</div>`;
+    h += `<div class="choix" style="border-width:1px;margin-top:2px">${pression('messe', 'propre', 'Propre du jour')}${pression('messe', 'entiere', 'Messe entière')}</div>`;
+    if (reg.messe === 'entiere') h += `<label class="coche"><input type="checkbox" id="gestes"${reg.gestes ? ' checked' : ''}>Afficher les gestes et rubriques</label>`;
+    return h + barre(k.sauts) + `<div class="txt${reg.messe === 'entiere' && !reg.gestes ? ' sansgestes' : ''}">${k.h}</div>` +
+      `<p style="margin-top:24px">${bouton('m', 'J’étais à la messe', note(jour).m)}</p>`;
+  },
+  offices() {
+    const c = cal[jour]; if (!c) return navJour() + horsCal();
+    const n = note(jour).o || [];
+    return navJour() + entete(c) + `<ul class="liste" style="margin-top:14px">${HEURES.map(x => `<li><a href="#office-${x[0]}"><span>${x[1]} <small lang="la">${{ Matutinum: 'Matutinum', Laudes: 'Laudes', Prima: 'Prima', Tertia: 'Tertia', Sexta: 'Sexta', Nona: 'Nona', Vespera: 'Vesperæ', Completorium: 'Completorium' }[x[0]]}</small></span>${n.includes(x[0]) ? '<small class="ok">Prié</small>' : fl(1)}</a></li>`).join('')}</ul>`;
+  },
+  async office(cle) {
+    if (!NOM[cle]) return ecrans.offices();
+    const c = cal[jour]; if (!c) return retour('offices', 'Offices') + horsCal();
+    const { parties, titre } = await textes(jour, cle), k = corps(parties), i = HEURES.findIndex(h => h[0] === cle), s = HEURES[i + 1];
+    return retour('offices', 'Offices') + `<h1>${NOM[cle]}</h1><p class="sous">${long(jour)}, ${esc(titre || c[0])}</p>` + barre(k.sauts) + `<div class="txt">${k.h}</div>` +
+      `<div class="bts"><button class="bt large" data-heure="${cle}" aria-pressed="${(note(jour).o || []).includes(cle)}">${(note(jour).o || []).includes(cle) ? NOM[cle] + ' : prié' : 'J’ai prié : ' + NOM[cle].toLowerCase()}</button>${s ? `<a class="bt large" style="border-width:0" href="#office-${s[0]}">${s[1]}${fl(1)}</a>` : ''}</div>`;
+  },
+  async prieres() {
+    const P = await charge('prieres'), g = [...new Set(P.map(p => p.g))];
+    return '<h1>Prières</h1>' + g.map(x => `<h2>${esc(x)}</h2><ul class="liste">${P.filter(p => p.g === x).map(p => `<li><a href="#priere-${p.id}">${esc(p.t)}${p.n ? `<small>${esc(p.n)}</small>` : fl(1)}</a></li>`).join('')}</ul>`).join('');
+  },
+  async priere(id) {
+    const p = (await charge('prieres')).find(x => x.id === id); if (!p) return ecrans.prieres();
+    const ajd = MYST[new Date().getDay()].replace('mystères ', '');
+    return retour('prieres', 'Prières') + `<h1>${esc(p.t)}</h1><div class="txt">${p.b.map(x =>
+      x.h ? `<h2>${x.h}</h2>` : x.r ? `<div class="seul"><i>${x.r}</i></div>` : x.f ? `<div class="f">${x.f.map(y => `<p>${y}</p>`).join('')}</div>` :
+      x.m ? `<div class="myst${x.m.endsWith(ajd) ? ' ajd' : ''}"><h3>${x.m}</h3><p class="doux">${x.m.endsWith(ajd) ? 'Aujourd’hui' : 'Le ' + x.j}</p><ol>${x.l.map(([a, b]) => `<li>${a} <small>fruit : ${b}</small></li>`).join('')}</ol></div>` : paire(x.la, x.fr)).join('')}</div><p class="src">Source : ${esc(p.s)}</p>`;
+  },
+  carnet() {
+    const [a, m] = mois.split('-').map(Number), prem = (new Date(a, m - 1, 1).getDay() + 6) % 7, nb = new Date(a, m, 0).getDate(), J = auj();
+    const js = Array.from({ length: nb }, (_, i) => `${mois}-${String(i + 1).padStart(2, '0')}`);
+    const n = note(choisi), t = js.reduce((s, j) => { const x = note(j); s.o += (x.o || []).length; s.m += x.m || 0; s.l += x.l || 0; return s; }, { o: 0, m: 0, l: 0 });
+    const conf = Object.keys(carnet).filter(j => carnet[j].c && j <= J).sort().at(-1), ec = conf && Math.round((lire(J) - lire(conf)) / 864e5);
+    return `<h1>Carnet</h1><p class="sous">Dernière confession : ${conf ? `${long(conf, { day: 'numeric', month: 'long' })}${ec ? `, il y a ${ec} jour${ec > 1 ? 's' : ''}` : ', aujourd’hui'}` : 'pas encore notée'}.</p>` +
+      `<div class="jour" style="margin-top:14px"><button data-mois="-1" aria-label="Mois précédent">${fl(-1)}</button><label><span>${long(mois + '-01', { month: 'long', year: 'numeric' })}</span></label><button data-mois="1" aria-label="Mois suivant">${fl(1)}</button></div>` +
+      `<div class="mois">${['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(prem)}${js.map(j => { const x = note(j); return `<button data-choix="${j}" class="${j === J ? 'ajd' : ''}" aria-pressed="${j === choisi}" aria-label="${long(j)}, ${(x.o || []).length} offices${x.m ? ', messe' : ''}${x.c ? ', confession' : ''}"${j > J ? ' disabled' : ''}>${+j.slice(8)}<i style="--n:${(x.o || []).length}"></i><em>${x.m ? CROIX : ''}${x.c ? CLE : ''}</em></button>`; }).join('')}</div>` +
+      `<div class="legende"><span><i></i>offices priés</span><span>${CROIX}messe</span><span>${CLE}confession</span></div>` +
+      `<p class="sous">Ce mois-ci : ${t.o} office${t.o > 1 ? 's' : ''}, ${t.m} messe${t.m > 1 ? 's' : ''}, ${t.l} lecture${t.l > 1 ? 's' : ''}.</p>` +
+      `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}</div>` +
+      `<h2>Taille du texte</h2><div class="taille"><button data-taille="-.1" aria-label="Plus petit">A−</button><button data-taille=".1" aria-label="Plus grand" style="font-size:22px">A+</button><span class="txt">Pater noster</span></div>` +
+      `<h2>Sauvegarde</h2><p class="doux">Le carnet reste sur ce téléphone. Garde une copie si tu en changes.</p><div class="bts"><button class="bt" data-sauve>Enregistrer une copie</button><label class="bt" style="cursor:pointer">Reprendre une copie<input type="file" id="reprise" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>` +
+      `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel.</p>`;
+  }
+};
+const MYST = ['mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux'];
+const CROIX = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0V14M2 4.500H12" stroke="#A32A1C" stroke-width="2.600"/></svg>';
+const CLE = '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="4.200" cy="4.200" r="2.900" fill="none" stroke="#24190F" stroke-width="2"/><path d="M6.300 6.300L13 13M10 10L12.500 7.500" stroke="#24190F" stroke-width="2"/></svg>';
+let mois = jour.slice(0, 7), choisi = jour;
+const bouton = (k, t, v, c = '') => `<button class="bt ${c}" data-note="${k}" aria-pressed="${!!v}">${t}</button>`;
+const pression = (k, v, t) => `<button data-reg="${k}" data-v="${v}" aria-pressed="${reg[k] === v}">${t}</button>`;
+
+/* ---------- Lectures de la forme Paul VI (AELF) ---------- */
+function propre(html) { // n'accepte que du texte simplement mis en forme
+  const d = new DOMParser().parseFromString(html || '', 'text/html'), ok = { P: 'p', BR: 'br', STRONG: 'b', B: 'b', EM: 'em', I: 'em', SUP: 'sup' };
+  const f = n => n.nodeType === 3 ? esc(n.data) : n.nodeType !== 1 ? '' : /^(SCRIPT|STYLE)$/.test(n.tagName) ? '' : n.tagName === 'BR' ? '<br>' : ok[n.tagName] ? `<${ok[n.tagName]}>${[...n.childNodes].map(f).join('')}</${ok[n.tagName]}>` : [...n.childNodes].map(f).join('');
+  return [...d.body.childNodes].map(f).join('');
+}
+const LECT = { lecture_1: 'Première lecture', lecture_2: 'Deuxième lecture', lecture_3: 'Troisième lecture', lecture_4: 'Quatrième lecture', lecture_5: 'Cinquième lecture', lecture_6: 'Sixième lecture', lecture_7: 'Septième lecture', epitre: 'Épître', psaume: 'Psaume', cantique: 'Cantique', sequence: 'Séquence', evangile: 'Évangile', entree_messianique: 'Entrée messianique' };
+const urlAelf = j => `https://api.aelf.org/v1/messes/${j}/romain`;
+async function lecturesVI(j) {
+  let c; try { c = await caches.open('aelf'); } catch { /* pas de cache ici */ }
+  try { const r = await fetch(urlAelf(j)); if (!r.ok) throw Error(r.status); c?.put(urlAelf(j), r.clone()); return await r.json(); }
+  catch (e) { const r = await c?.match(urlAelf(j)); if (r) return r.json(); throw e; }
+}
+async function aelf() {
+  const z = $('#aelf'), j = jour; if (!z) return;
+  try {
+    const d = await lecturesVI(j); if (j !== jour || !z.isConnected) return;
+    const i = d.informations || {};
+    z.innerHTML = `<p class="sous">${esc([i.ligne1, i.ligne2, i.ligne3].filter(Boolean).join(', ') || i.jour_liturgique_nom)}</p><div class="txt">${(d.messes || []).map(m =>
+      (d.messes.length > 1 ? `<h1 style="font-size:28px;margin-top:26px">${esc(m.nom)}</h1>` : '') + m.lectures.map(l =>
+        `<h2>${esc(LECT[l.type] || 'Lecture')} <small>${esc(l.ref)}</small></h2>${l.verset_evangile ? `<div class="f">${propre(l.verset_evangile)}</div>` : ''}${l.intro_lue ? `<p><i>${esc(l.intro_lue)}</i></p>` : ''}${l.titre ? `<p><b style="font-size:1em">${propre(l.titre)}</b></p>` : ''}${l.refrain_psalmique ? `<div class="f"><b style="font-size:1em">R/ ${propre(l.refrain_psalmique).replace(/<\/?p>/g, ' ')}</b></div>` : ''}<div class="f">${propre(l.contenu)}</div>`).join('')).join('')}</div><p class="src">Textes liturgiques © AELF, Paris. <a href="https://www.aelf.org/${j}/romain/messe" rel="noopener">Voir sur aelf.org</a></p>`;
+  } catch {
+    if (z.isConnected && j === jour) z.innerHTML = `<p style="margin-top:20px">Les lectures n’ont pas pu être chargées. Il faut du réseau la première fois.</p><p><a class="bt" href="https://www.aelf.org/${j}/romain/messe" rel="noopener">Les lire sur aelf.org</a></p>`;
+  }
+}
+
+/* ---------- Navigation ---------- */
+let tour = 0;
+async function affiche(garde) {
+  const [v, ...r] = (location.hash.slice(1) || 'jour').split('-'), f = ecrans[v] ? v : 'jour', moi = ++tour, y = scrollY;
+  const o = { office: 'offices', priere: 'prieres' }[f] || f;
+  $$('#onglets a').forEach(a => a.dataset.o === o ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  let h;
+  try { h = await ecrans[f](r.join('-')); } catch (e) { console.error(e); h = '<h1>Textes indisponibles</h1><p class="sous">Ils n’ont pas pu être ouverts. Vérifie le réseau, puis réessaie.</p><p style="margin-top:16px"><button class="bt" data-encore>Réessayer</button></p>'; }
+  if (moi !== tour) return;
+  vue.innerHTML = h;
+  scrollTo(0, garde ? y : 0);
+  if (f === 'messe' && reg.forme === 'vi') aelf();
+  if (f === 'jour') installer();
+}
+addEventListener('hashchange', () => { if (/^#s\d+$/.test(location.hash)) return; affiche(); });
+const va = j => { jour = j; affiche(); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-saut],[data-jour],[data-auj],[data-note],[data-heure],[data-coche],[data-reg],[data-messe],[data-mois],[data-choix],[data-taille],[data-sauve],[data-encore],[data-installe]'); if (!b) return;
+  const d = b.dataset, carn = location.hash === '#carnet';
+  if (d.saut) { e.preventDefault(); $('#' + d.saut)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
+  else if (d.jour) va(plus(jour, +d.jour));
+  else if ('auj' in d) va(auj());
+  else if (d.note) { noter(carn ? choisi : jour, d.note); affiche(true); }
+  else if (d.heure) { noter(jour, 'o', d.heure); affiche(true); }
+  else if (d.coche) { e.preventDefault(); noter(choisi, 'o', d.coche); affiche(true); }
+  else if (d.reg) { regler(d.reg, d.v); affiche(true); }
+  else if (d.messe) { messes[jour] = +d.messe; affiche(true); }
+  else if (d.mois) { const [a, m] = mois.split('-').map(Number); mois = iso(new Date(a, m - 1 + +d.mois, 1, 12)).slice(0, 7); affiche(true); }
+  else if (d.choix) { choisi = d.choix; affiche(true); }
+  else if (d.taille) { regler('t', Math.min(1.6, Math.max(.8, Math.round((reg.t + +d.taille) * 10) / 10))); taille(); }
+  else if ('sauve' in d) sauve();
+  else if ('encore' in d) affiche();
+  else if ('installe' in d) invite?.prompt();
+});
+document.addEventListener('change', async e => {
+  if (e.target.id === 'date' && e.target.value) va(e.target.value);
+  if (e.target.id === 'gestes') { regler('gestes', e.target.checked); affiche(true); }
+  if (e.target.id === 'reprise' && e.target.files[0]) {
+    try {
+      const d = JSON.parse(await e.target.files[0].text()); if (d.type !== 'carnet-missel' || typeof d.jours !== 'object') throw 0;
+      let n = 0;
+      for (const [j, x] of Object.entries(d.jours)) { // fusionne sans rien effacer
+        if (!/^\d{4}-\d\d-\d\d$/.test(j) || !x) continue;
+        const a = note(j), o = new Set([...(a.o || []), ...(Array.isArray(x.o) ? x.o : [])]), y = {};
+        if (o.size) y.o = HEURES.map(h => h[0]).filter(h => o.has(h));
+        for (const k of ['m', 'c', 'l']) if (a[k] || x[k]) y[k] = 1;
+        carnet[j] = y; n++;
+      }
+      ecrit('missel.carnet', carnet); affiche(true); avis(`Copie reprise : ${n} jour${n > 1 ? 's' : ''}.`);
+    } catch { avis('Ce fichier n’est pas une copie du carnet.'); }
+  }
+});
+async function sauve() {
+  const nom = `carnet-missel-${auj()}.json`, f = new File([JSON.stringify({ type: 'carnet-missel', v: 1, jours: carnet }, null, 1)], nom, { type: 'application/json' });
+  try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'Carnet du missel' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); avis('Copie enregistrée dans les téléchargements.');
+}
+
+/* ---------- Installation et hors connexion ---------- */
+let invite;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; installer(); });
+addEventListener('appinstalled', () => { invite = null; installer(); });
+function installer() { const z = $('#installer'); if (z) z.innerHTML = invite ? '<p style="margin-top:24px"><button class="bt plein" data-installe>Installer sur l’écran d’accueil</button></p>' : ''; }
+async function horsLigne() { // garde tous les mois sur le téléphone, une seule fois
+  try {
+    if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+    await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    const n = (await caches.keys()).filter(k => k.startsWith('missel-')).at(-1); if (!n) return;
+    const c = await caches.open(n), ms = [...new Set(Object.keys(cal).map(k => k.slice(0, 7)))].filter(m => m >= auj().slice(0, 7));
+    let neuf = 0;
+    for (const m of ms) if (!await c.match(`data/${m}.json`)) { await c.add(`data/${m}.json`); neuf++; }
+    if (neuf > 2) avis('Le missel est prêt, même sans réseau.');
+  } catch { /* on réessaiera à la prochaine ouverture */ }
+}
+let dernier = auj();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dernier !== auj()) { if (jour === dernier) jour = auj(); dernier = auj(); affiche(); } });
+
+taille();
+charge('calendrier').then(c => { cal = c; affiche(); setTimeout(() => { horsLigne(); // avance : une semaine de lectures Paul VI pour les jours sans réseau
+  if (reg.forme === 'vi' && navigator.onLine) (async () => { for (let i = 0; i < 8; i++) await lecturesVI(plus(auj(), i)).catch(() => {}); })();
+}, 4000); }).catch(() => { vue.innerHTML = '<h1>Missel et bréviaire</h1><p class="sous">Les textes n’ont pas pu être chargés. Vérifie le réseau, puis rouvre l’appli.</p>'; });
+navigator.storage?.persist?.().catch(() => {});
+}

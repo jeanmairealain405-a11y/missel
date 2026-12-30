@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1D3C7A">
-<meta name="description" content="Messe et offices de 1962 en latin et en français, lecture quotidienne, prières et carnet.">
+<meta name="description" content="Messe et offices de 1962 en latin et en français, saint du jour, lecture quotidienne, chant grégorien, prières et carnet.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
@@ -15,14 +15,16 @@
 <body>
 <main id="vue" tabindex="-1"><p class="attente">Ouverture du missel…</p></main>
 <nav id="onglets" aria-label="Navigation">
-<a href="#jour" data-o="jour">Aujourd’hui</a>
+<a href="#jour" data-o="jour" aria-label="Aujourd’hui">Jour</a>
 <a href="#messe" data-o="messe">Messe</a>
 <a href="#offices" data-o="offices">Offices</a>
 <a href="#lecture" data-o="lecture">Lecture</a>
+<a href="#chant" data-o="chant">Chant</a>
 <a href="#prieres" data-o="prieres">Prières</a>
 <a href="#carnet" data-o="carnet">Carnet</a>
 </nav>
 <div id="avis" role="status" aria-live="polite"></div>
+<script src="chant.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

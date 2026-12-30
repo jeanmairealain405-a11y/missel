@@ -6,6 +6,7 @@ R={**R,**R2}
 D=json.load(open('vies1962.json'));I62=json.load(open('img62.json'));C=json.load(open('credits.json'));AU=json.load(open('auteurs.json'))
 WPS='/home/claude/images/wps/';W={f[:-5] for f in os.listdir(WPS)}
 OF=json.load(open('/home/claude/ofcal.json'))
+def typo(t): return re.sub(r' ([;:!?»])','\u00a0\\1',t.replace('« ','«\u00a0'))
 # ---------- 1. textes du bréviaire
 def texte(f):
     H=V.H;L=[]
@@ -86,7 +87,7 @@ def vie(c):
     if c in VIES: return c
     if c[0]=='d':
         t=texte(c[2:]);VIES[c]=t
-    else: VIES[c]=R[c[2:]].split('\n')
+    else: VIES[c]=typo(R[c[2:]]).split('\n')
     return c
 F={}   # 1962
 KEY=lambda k:(k[:5],)

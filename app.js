@@ -120,6 +120,7 @@ const ecrans = {
       const [S, I] = await Promise.all([charge('saints'), images()]), li = (f, t) => { const L = saintsDu(S, jour, f), x = L[0], im = x ? x[2] : f === '62' ? S.s[jour.slice(5)] : ''; return `<li><a href="#saint-${f}">${im && I?.i[im] ? `<img src="images/${im}.webp" alt="" width="52" height="66">` : ''}<span>${x ? L.map(y => esc(y[0].split(',')[0])).join('<br>') : 'Pas de saint fêté ce jour'}<small>${t}</small></span>${fl(1)}</a></li>`; };
       sts = `<h2>Saint du jour</h2><ul class="liste vign">${li('62', 'calendrier de 1962')}${li('vi', 'calendrier actuel')}</ul>`;
     } catch { /* idem */ }
+    try { const D = await charge('chants'), [i, r] = D.j[jour], x = D.c[i]; lec += `<h2>Chant du jour</h2><ul class="liste"><li><a href="#chant"><span lang="la">${esc(x[0])}<small lang="fr">${esc(D.n[r])}</small></span>${fl(1)}</a></li></ul>`; } catch { /* idem */ }
     const n = note(jour), h = new Date().getHours(), ici = jour === auj() ? HEURES.filter(x => x[2] <= h).at(-1)[0] : '';
     const mots = c[5].split(' '), p = penitence(jour, c), soir = h >= 17 || h < 3;
     const mem = c[4].filter(x => x[0] === 'Mémoire');
@@ -127,7 +128,7 @@ const ecrans = {
       mem.map(x => `<p class="sous">Mémoire : ${esc(x[1])}</p>`).join('') + (p ? `<p class="sous" style="color:var(--verm);font-weight:500">${p}</p>` : '') +
       (c[5] ? `<a class="enl" href="#messe">${lettrine(sansAccent(c[5][0]))}<div><b lang="la">${esc(c[5].slice(1))}</b><em>${esc(c[6])}</em><span>La messe du jour</span></div></a>` : `<p style="margin-top:18px"><a class="bt" href="#messe">La messe du jour</a></p>`) +
       `<h2>Mes offices</h2><div class="heures">${HEURES.map(x => `<a href="#office-${x[0]}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}${x[0] === ici ? ' ici' : ''}"${(n.o || []).includes(x[0]) ? ' aria-label="' + x[1] + ', prié"' : ''}>${x[1]}</a>`).join('')}</div>` + sts + lec +
-      `<h2>Ma journée</h2><div class="bts">${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}</div>` +
+      `<h2>Ma journée</h2><div class="bts">${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}${bouton('g', 'J’ai travaillé mon chant', n.g, 'large')}</div>` +
       `<h2>Prières</h2><ul class="liste"><li><a href="#priere-${soir ? 'soir' : 'matin'}">Prière du ${soir ? 'soir' : 'matin'}${fl(1)}</a></li><li><a href="#priere-rosaire">Chapelet<small>${MYST[lire(jour).getDay()]}</small></a></li></ul>` +
       '<div id="installer"></div>';
   },
@@ -206,22 +207,25 @@ const ecrans = {
   carnet() {
     const [a, m] = mois.split('-').map(Number), prem = (new Date(a, m - 1, 1).getDay() + 6) % 7, nb = new Date(a, m, 0).getDate(), J = auj();
     const js = Array.from({ length: nb }, (_, i) => `${mois}-${String(i + 1).padStart(2, '0')}`);
-    const n = note(choisi), t = js.reduce((s, j) => { const x = note(j); s.o += (x.o || []).length; s.m += x.m || 0; s.l += x.l || 0; return s; }, { o: 0, m: 0, l: 0 });
+    const n = note(choisi), t = js.reduce((s, j) => { const x = note(j); s.o += (x.o || []).length; s.m += x.m || 0; s.l += x.l || 0; s.g += x.g || 0; return s; }, { o: 0, m: 0, l: 0, g: 0 });
     const conf = Object.keys(carnet).filter(j => carnet[j].c && j <= J).sort().at(-1), ec = conf && Math.round((lire(J) - lire(conf)) / 864e5);
     return `<h1>Carnet</h1><p class="sous">Dernière confession : ${conf ? `${long(conf, { day: 'numeric', month: 'long' })}${ec ? `, il y a ${ec} jour${ec > 1 ? 's' : ''}` : ', aujourd’hui'}` : 'pas encore notée'}.</p>` +
       `<div class="jour" style="margin-top:14px"><button data-mois="-1" aria-label="Mois précédent">${fl(-1)}</button><label><span>${long(mois + '-01', { month: 'long', year: 'numeric' })}</span></label><button data-mois="1" aria-label="Mois suivant">${fl(1)}</button></div>` +
       `<div class="mois">${['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(prem)}${js.map(j => { const x = note(j); return `<button data-choix="${j}" class="${j === J ? 'ajd' : ''}" aria-pressed="${j === choisi}" aria-label="${long(j)}, ${(x.o || []).length} offices${x.m ? ', messe' : ''}${x.c ? ', confession' : ''}"${j > J ? ' disabled' : ''}>${+j.slice(8)}<i style="--n:${(x.o || []).length}"></i><em>${x.m ? CROIX : ''}${x.c ? CLE : ''}</em></button>`; }).join('')}</div>` +
       `<div class="legende"><span><i></i>offices priés</span><span>${CROIX}messe</span><span>${CLE}confession</span></div>` +
-      `<p class="sous">Ce mois-ci : ${t.o} office${t.o > 1 ? 's' : ''}, ${t.m} messe${t.m > 1 ? 's' : ''}, ${t.l} lecture${t.l > 1 ? 's' : ''}.</p>` +
-      `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}</div>` +
+      `<p class="sous">Ce mois-ci : ${t.o} office${t.o > 1 ? 's' : ''}, ${t.m} messe${t.m > 1 ? 's' : ''}, ${t.l} lecture${t.l > 1 ? 's' : ''}, ${t.g} chant${t.g > 1 ? 's' : ''}.</p>` +
+      `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}${bouton('g', 'Chant travaillé', n.g, 'large')}</div>` +
       `<h2>Taille du texte</h2><div class="taille"><button data-taille="-.1" aria-label="Plus petit">A−</button><button data-taille=".1" aria-label="Plus grand" style="font-size:22px">A+</button><span class="txt">Pater noster</span></div>` +
       `<h2>Sauvegarde</h2><p class="doux">Le carnet reste sur ce téléphone. Garde une copie si tu en changes.</p><div class="bts"><button class="bt" data-sauve>Enregistrer une copie</button><label class="bt" style="cursor:pointer">Reprendre une copie<input type="file" id="reprise" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>` +
-      `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel. Lectures quotidiennes : éditions anciennes libres de droits, la source est indiquée sous chaque texte. Images : gravures de Jacques Callot (1636), Julius Schnorr von Carolsfeld (1860) et Max Schmalzl, Très Riches Heures du duc de Berry, et portraits de Wikimedia Commons.</p>`;
+      `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel. Lectures quotidiennes : éditions anciennes libres de droits, la source est indiquée sous chaque texte. Images : gravures de Jacques Callot (1636), Julius Schnorr von Carolsfeld (1860) et Max Schmalzl, Très Riches Heures du duc de Berry, et portraits de Wikimedia Commons. Partitions : GregoBase.</p>`;
   }
 };
 const MINI = { Matutinum: 'h26', Laudes: 'h38', Prima: 'h44', Tertia: 'h48', Sexta: 'h52', Nona: 'h54', Vespera: 'h57', Completorium: 'h60' };
 const IPR = { matin: 's203', soir: 's208', angelus: 's162', regina: 's218', table: 's193', examen: 's198', avconf: 's200', apconf: 's188', avcom: 'hcene', apcom: 'c97-2', rosaire: 'c101-0', misericorde: 's223', michel: 's239', croix: 's215', michel13: 's239', souvenez: 'c97-3', salve: 'h60', tedeum: 's238', commun: 's186' };
 const IST = { I: 's213', XII: 's216', XIV: 's217' }, IMY = [[/joyeux/, 's166'], [/douloureux/, 's216'], [/glorieux/, 's218']];
+/* Chant grégorien : dans chant.js */
+const CH = Chant({ $, $$, esc, fl, retour, navJour, charge, reg, regler, note, horsCal, lirejour: () => jour, cal: () => cal, affiche: g => affiche(g) });
+Object.assign(ecrans, CH.ecrans);
 const MYST = ['mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux'];
 const CROIX = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0V14M2 4.500H12" stroke="#A32A1C" stroke-width="2.600"/></svg>';
 const CLE = '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="4.200" cy="4.200" r="2.900" fill="none" stroke="#24190F" stroke-width="2"/><path d="M6.300 6.300L13 13M10 10L12.500 7.500" stroke="#24190F" stroke-width="2"/></svg>';
@@ -258,8 +262,8 @@ async function aelf() {
 /* ---------- Navigation ---------- */
 let tour = 0;
 async function affiche(garde) {
-  const [v, ...r] = (location.hash.slice(1) || 'jour').split('-'), f = ecrans[v] ? v : 'jour', moi = ++tour, y = scrollY;
-  const o = { office: 'offices', priere: 'prieres', lectures: 'lecture', saint: 'jour' }[f] || f;
+  const [v, ...r] = (location.hash.slice(1) || 'jour').split('-'), f = ecrans[v] ? v : 'jour', moi = ++tour, y = scrollY; CH.arrete();
+  const o = { office: 'offices', priere: 'prieres', lectures: 'lecture', saint: 'jour', lecon: 'chant', repertoire: 'chant', exercice: 'chant' }[f] || f;
   $$('#onglets a').forEach(a => a.dataset.o === o ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   let h;
   try { h = await ecrans[f](r.join('-')); } catch (e) { console.error(e); h = '<h1>Textes indisponibles</h1><p class="sous">Ils n’ont pas pu être ouverts. Vérifie le réseau, puis réessaie.</p><p style="margin-top:16px"><button class="bt" data-encore>Réessayer</button></p>'; }
@@ -268,6 +272,7 @@ async function affiche(garde) {
   scrollTo(0, garde ? y : 0);
   if (f === 'messe' && reg.forme === 'vi') aelf();
   if (f === 'jour') installer();
+  CH.pose();
 }
 addEventListener('hashchange', () => { if (/^#s\d+$/.test(location.hash)) return; affiche(); });
 const va = j => { jour = j; affiche(); };
@@ -300,7 +305,7 @@ document.addEventListener('change', async e => {
         if (!/^\d{4}-\d\d-\d\d$/.test(j) || !x) continue;
         const a = note(j), o = new Set([...(a.o || []), ...(Array.isArray(x.o) ? x.o : [])]), y = {};
         if (o.size) y.o = HEURES.map(h => h[0]).filter(h => o.has(h));
-        for (const k of ['m', 'c', 'l']) if (a[k] || x[k]) y[k] = 1;
+        for (const k of ['m', 'c', 'l', 'g']) if (a[k] || x[k]) y[k] = 1;
         carnet[j] = y; n++;
       }
       ecrit('missel.carnet', carnet); affiche(true); avis(`Copie reprise : ${n} jour${n > 1 ? 's' : ''}.`);

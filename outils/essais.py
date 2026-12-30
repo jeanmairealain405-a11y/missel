@@ -4,12 +4,12 @@ U='http://localhost:8123/index.html';ok=[]
 def T(n,c): ok.append(c);print('OK ' if c else 'ÉCHEC',n)
 AELF={'informations':{'ligne1':'Jour d’essai','couleur':'blanc'},'messes':[{'nom':'Messe du jour','lectures':[{'type':'lecture_1','titre':'« Titre »','contenu':'<p>Texte <script>window.X=1</script><img src=x onerror="window.X=1"> lu</p>','ref':'1 Jn 2','intro_lue':'Lecture'},{'type':'psaume','refrain_psalmique':'<p>Refrain</p>','contenu':'<p>Ps</p>','ref':'Ps 95'},{'type':'evangile','contenu':'<p>Év</p>','ref':'Lc 2'}]}]}
 with sync_playwright() as p:
-    b=p.chromium.launch();c=b.new_context(viewport={'width':360,'height':740},is_mobile=True,has_touch=True,locale='fr-FR',timezone_id='Europe/Zurich',accept_downloads=True)
+    b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']);c=b.new_context(viewport={'width':360,'height':740},is_mobile=True,has_touch=True,locale='fr-FR',timezone_id='Europe/Zurich',accept_downloads=True)
     g=c.new_page();er=[];g.on('pageerror',lambda e:er.append(str(e)));aelf={'on':True}
     c.route('https://api.aelf.org/**',lambda r:r.fulfill(json=AELF,headers={'access-control-allow-origin':'*'}) if aelf['on'] else r.abort())
     g.goto(U);g.wait_for_selector('.heures')
     IL=json.load(open('../data/lectures.json'))
-    H=['jour','saint','saint-62','saint-vi','messe','offices','lecture','lectures','prieres','carnet']+['lectures-'+t['id'] for t in IL['themes']]+[f"lecture-{t['id']}.{i}" for t in IL['themes'] for i in (0,len(t['l'])//2,len(t['l'])-1)]+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../data/prieres.json'))]
+    H=['jour','chant','repertoire','exercice-neumes','exercice-notes']+['lecon-%d'%i for i in range(1,15)]+['saint','saint-62','saint-vi','messe','offices','lecture','lectures','prieres','carnet']+['lectures-'+t['id'] for t in IL['themes']]+[f"lecture-{t['id']}.{i}" for t in IL['themes'] for i in (0,len(t['l'])//2,len(t['l'])-1)]+['office-'+x for x in 'Matutinum Laudes Prima Tertia Sexta Nona Vespera Completorium'.split()]+['priere-'+x['id'] for x in json.load(open('../data/prieres.json'))]
     large=[];vide=[]
     for h in H:
         g.evaluate(f"location.hash='{h}'");g.wait_for_timeout(120)
@@ -70,6 +70,18 @@ with sync_playwright() as p:
     T('un an de saints sans page vide '+str(vides[:5]),not vides)
     g.evaluate("location.hash='jour'");g.wait_for_selector('.heures');T('deux saints dans Aujourd’hui',g.locator('.vign li').count()==2)
     g.evaluate("location.hash='messe'");g.wait_for_selector('.pl');g.evaluate("location.hash='office-Prima'");g.wait_for_selector('.pl.haut');T('images à la messe et aux offices',True)
+    # chant grégorien
+    DC=json.load(open('../data/chants.json'));cal=json.load(open('../data/calendrier.json'))
+    T('un chant pour chaque jour du calendrier',set(DC['j'])==set(cal) and all(i in DC['c'] for i,_ in DC['j'].values()))
+    g.evaluate("location.hash='chant'");g.wait_for_selector('.grande svg');g.fill('#date','2027-01-17');g.wait_for_function("document.querySelector('h1').textContent.startsWith('Omnis terra')&&document.querySelector('.grande svg')");T('chant du 17 janvier 2027 : introït du dimanche',True)
+    g.fill('#date',datetime.date.today().isoformat());g.wait_for_timeout(500)
+    g.evaluate("location.hash='chant-2435'");g.wait_for_function("document.querySelector('h1').textContent.startsWith('Salve')&&document.querySelector('.grande svg')")
+    g.evaluate("window.N=[];new MutationObserver(()=>{const t=document.querySelector('#nomnote').textContent;if(t)N.push(t)}).observe(document.querySelector('#nomnote'),{childList:true})");g.click('[data-vit=normal]');g.click('[data-ecoute]');g.wait_for_timeout(3600)
+    T('écoute : do mi sol la sol',g.evaluate('N.slice(0,5).join(" ")')=='do mi sol la sol');g.click('[data-ecoute]');T('écoute arrêtée',g.locator('.chantee').count()==0 and g.inner_text('[data-ecoute]')=='Reprendre')
+    g.click('[data-note=g]');g.wait_for_timeout(300);g.evaluate("location.hash='carnet'");g.wait_for_selector('.mois');T('chant noté dans le carnet','1 chant.' in g.inner_text('main'))
+    g.evaluate("location.hash='chant-3020'");g.wait_for_selector('[data-strophes]');n1=g.evaluate("document.querySelectorAll('.grande use').length");g.click('[data-strophes]');g.wait_for_timeout(700);T('toutes les strophes',g.evaluate("document.querySelectorAll('.grande use').length")>n1*3);g.click('[data-strophes]')
+    g.evaluate("location.hash='lecon-5'");g.wait_for_function("document.querySelectorAll('.neumes svg').length===5");g.click('.neumes .portee');g.wait_for_timeout(500);T('exemple de leçon joué',g.locator('.neumes .chantee').count()==1)
+    g.evaluate("location.hash='exercice-notes'");g.wait_for_selector('.quiz svg');g.click('[data-rep]');g.wait_for_timeout(200);T('exercice corrigé',g.locator('.bon').count()==1 and g.locator('#suite').is_visible());g.click('[data-suite]');g.wait_for_timeout(400);T('question suivante','sur 1' in g.inner_text('.sous') and g.locator('.bon').count()==0)
     # hors réseau
     g.evaluate("location.hash='jour'");g.wait_for_timeout(500)
     for _ in range(80):
@@ -86,4 +98,5 @@ with sync_playwright() as p:
     g.evaluate("location.hash='priere-michel'");g.wait_for_timeout(400);T('hors réseau : prières','séraphins' in g.inner_text('main'))
     g.evaluate("location.hash='lecture-spirituel.5'");g.wait_for_timeout(500);T('hors réseau : lecture',len(g.inner_text('main'))>800)
     g.evaluate("location.hash='saint-vi'");g.wait_for_timeout(500);g.fill('#date','2028-08-14');g.wait_for_timeout(700);T('hors réseau : saint Maximilien Kolbe et son image','Kolbe' in g.inner_text('main') and g.evaluate("document.querySelector('.pl img').naturalWidth>0"))
+    g.evaluate("location.hash='chant'");g.wait_for_timeout(500);g.fill('#date','2028-05-13');g.wait_for_timeout(1200);T('hors réseau : chant du jour',g.locator('.grande svg').count()==1)
     T('aucune erreur de script '+str(er[:3]),not er);print(sum(ok),'/',len(ok));b.close()

@@ -161,8 +161,21 @@ button{cursor:pointer}
 .mois button:disabled{opacity:.45;cursor:default}
 .mois i{display:block;height:5px;width:78%;background:var(--velin2);font-style:normal}
 .mois i::before{content:"";display:block;height:100%;width:calc(var(--n)*12.5%);background:var(--lapis)}
-.mois em{font-style:normal;display:flex;gap:4px;height:13px}
-.mois svg{width:13px;height:13px}
+.mois em{font-style:normal;display:flex;gap:1px;height:12px}
+.mois svg{width:10px;height:12px}
+.but{padding:2px 0 14px;border-bottom:1px solid var(--orf)}
+.but h2{margin-bottom:6px}
+.but>.bt{width:100%;margin-top:12px}
+.but .hauteur b{color:var(--encre);font-size:18px;font-weight:500}
+.but .hauteur button{width:50px;min-height:50px;font-size:28px;line-height:1;text-decoration:none;border:2px solid var(--orf);font-weight:700}
+.but .hauteur button:disabled{opacity:.35}
+.sept-jours{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 0}
+.sept-jours button{height:44px;padding:0;border:1px solid var(--lapis);background:none;color:var(--lapis);font-size:17px;font-weight:500}
+.sept-jours .plein{background:var(--lapis);color:#F7ECD2}
+.sept-jours .part{background:var(--velin2)}
+.sept-jours .ajd{outline:2px solid var(--or,#D9A63A);outline-offset:1px}
+.sept-jours button:disabled{opacity:.35;cursor:default}
+.but .doux{margin:10px 0 0}
 .legende{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;font-size:15px;color:var(--gris)}
 .legende span{display:inline-flex;align-items:center;gap:6px}
 .legende svg{width:14px;height:14px}

@@ -18,7 +18,7 @@ const long = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => { co
 const lit = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const ecrit = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { avis('Impossible d’enregistrer sur cet appareil.'); return false; } };
 let carnet = lit('missel.carnet', {});
-const reg = Object.assign({ t: 1, gestes: true, messe: 'propre', forme: '1962', saint: '62' }, lit('missel.reglages', {}));
+const reg = Object.assign({ t: 1, gestes: true, messe: 'propre', forme: '1962', saint: '62', carnet: 'mois' }, lit('missel.reglages', {}));
 const note = j => carnet[j] || {};
 const noter = (j, k, v) => {
   const n = { ...note(j) };
@@ -128,7 +128,7 @@ const ecrans = {
       mem.map(x => `<p class="sous">Mémoire : ${esc(x[1])}</p>`).join('') + (p ? `<p class="sous" style="color:var(--verm);font-weight:500">${p}</p>` : '') +
       (c[5] ? `<a class="enl" href="#messe">${lettrine(sansAccent(c[5][0]))}<div><b lang="la">${esc(c[5].slice(1))}</b><em>${esc(c[6])}</em><span>La messe du jour</span></div></a>` : `<p style="margin-top:18px"><a class="bt" href="#messe">La messe du jour</a></p>`) +
       `<h2>Mes offices</h2><div class="heures">${HEURES.map(x => `<a href="#office-${x[0]}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}${x[0] === ici ? ' ici' : ''}"${(n.o || []).includes(x[0]) ? ' aria-label="' + x[1] + ', prié"' : ''}>${x[1]}</a>`).join('')}</div>` + sts + lec +
-      `<h2>Ma journée</h2><div class="bts">${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}${bouton('g', 'J’ai travaillé mon chant', n.g, 'large')}</div>` +
+      `<h2>Ma journée</h2><div class="bts">${bouton('r', 'J’ai fait mon oraison', n.r, 'large')}${bouton('m', 'J’étais à la messe', n.m)}${bouton('c', 'Je me suis confessé', n.c)}${bouton('l', 'J’ai fait ma lecture spirituelle', n.l, 'large')}${bouton('g', 'J’ai travaillé mon chant', n.g, 'large')}</div>` +
       `<h2>Prières</h2><ul class="liste"><li><a href="#priere-${soir ? 'soir' : 'matin'}">Prière du ${soir ? 'soir' : 'matin'}${fl(1)}</a></li><li><a href="#priere-rosaire">Chapelet<small>${MYST[lire(jour).getDay()]}</small></a></li></ul>` +
       '<div id="installer"></div>';
   },
@@ -207,14 +207,14 @@ const ecrans = {
   carnet() {
     const [a, m] = mois.split('-').map(Number), prem = (new Date(a, m - 1, 1).getDay() + 6) % 7, nb = new Date(a, m, 0).getDate(), J = auj();
     const js = Array.from({ length: nb }, (_, i) => `${mois}-${String(i + 1).padStart(2, '0')}`);
-    const n = note(choisi), t = js.reduce((s, j) => { const x = note(j); s.o += (x.o || []).length; s.m += x.m || 0; s.l += x.l || 0; s.g += x.g || 0; return s; }, { o: 0, m: 0, l: 0, g: 0 });
+    const n = note(choisi), t = js.reduce((s, j) => { const x = note(j); s.o += (x.o || []).length; s.m += x.m || 0; s.l += x.l || 0; s.g += x.g || 0; s.r += x.r || 0; return s; }, { o: 0, m: 0, l: 0, g: 0, r: 0 });
     const conf = Object.keys(carnet).filter(j => carnet[j].c && j <= J).sort().at(-1), ec = conf && Math.round((lire(J) - lire(conf)) / 864e5);
-    return `<h1>Carnet</h1><p class="sous">Dernière confession : ${conf ? `${long(conf, { day: 'numeric', month: 'long' })}${ec ? `, il y a ${ec} jour${ec > 1 ? 's' : ''}` : ', aujourd’hui'}` : 'pas encore notée'}.</p>` +
+    return `<h1>Carnet</h1><p class="sous">Dernière confession : ${conf ? `${long(conf, { day: 'numeric', month: 'long' })}${ec ? `, il y a ${ec} jour${ec > 1 ? 's' : ''}` : ', aujourd’hui'}` : 'pas encore notée'}.</p><div class="choix">${pression('carnet', 'mois', 'Mon mois')}${pression('carnet', 'buts', 'Mes objectifs')}</div>` + (reg.carnet === 'buts' ? objectifs(J) :
       `<div class="jour" style="margin-top:14px"><button data-mois="-1" aria-label="Mois précédent">${fl(-1)}</button><label><span>${long(mois + '-01', { month: 'long', year: 'numeric' })}</span></label><button data-mois="1" aria-label="Mois suivant">${fl(1)}</button></div>` +
-      `<div class="mois">${['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(prem)}${js.map(j => { const x = note(j); return `<button data-choix="${j}" class="${j === J ? 'ajd' : ''}" aria-pressed="${j === choisi}" aria-label="${long(j)}, ${(x.o || []).length} offices${x.m ? ', messe' : ''}${x.c ? ', confession' : ''}"${j > J ? ' disabled' : ''}>${+j.slice(8)}<i style="--n:${(x.o || []).length}"></i><em>${x.m ? CROIX : ''}${x.c ? CLE : ''}</em></button>`; }).join('')}</div>` +
-      `<div class="legende"><span><i></i>offices priés</span><span>${CROIX}messe</span><span>${CLE}confession</span></div>` +
-      `<p class="sous">Ce mois-ci : ${t.o} office${t.o > 1 ? 's' : ''}, ${t.m} messe${t.m > 1 ? 's' : ''}, ${t.l} lecture${t.l > 1 ? 's' : ''}, ${t.g} chant${t.g > 1 ? 's' : ''}.</p>` +
-      `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}${bouton('g', 'Chant travaillé', n.g, 'large')}</div>` +
+      `<div class="mois">${['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(prem)}${js.map(j => { const x = note(j); return `<button data-choix="${j}" class="${j === J ? 'ajd' : ''}" aria-pressed="${j === choisi}" aria-label="${long(j)}, ${(x.o || []).length} offices${x.r ? ', oraison' : ''}${x.m ? ', messe' : ''}${x.c ? ', confession' : ''}"${j > J ? ' disabled' : ''}>${+j.slice(8)}<i style="--n:${(x.o || []).length}"></i><em>${x.r ? FLAMME : ''}${x.m ? CROIX : ''}${x.c ? CLE : ''}</em></button>`; }).join('')}</div>` +
+      `<div class="legende"><span><i></i>offices priés</span><span>${FLAMME}oraison</span><span>${CROIX}messe</span><span>${CLE}confession</span></div>` +
+      `<p class="sous">Ce mois-ci : ${t.o} office${t.o > 1 ? 's' : ''}, ${t.m} messe${t.m > 1 ? 's' : ''}, ${t.r} oraison${t.r > 1 ? 's' : ''}, ${t.l} lecture${t.l > 1 ? 's' : ''}, ${t.g} chant${t.g > 1 ? 's' : ''}.</p>` +
+      `<h2>${long(choisi)}</h2><div class="heures">${HEURES.map(x => `<a href="#carnet" role="button" data-coche="${x[0]}" aria-pressed="${(n.o || []).includes(x[0])}" class="${(n.o || []).includes(x[0]) ? 'fait' : ''}">${x[1]}</a>`).join('')}</div><div class="bts">${bouton('r', 'Oraison', n.r, 'large')}${bouton('m', 'Messe', n.m)}${bouton('c', 'Confession', n.c)}${bouton('l', 'Lecture spirituelle', n.l, 'large')}${bouton('g', 'Chant travaillé', n.g, 'large')}</div>`) +
       `<h2>Taille du texte</h2><div class="taille"><button data-taille="-.1" aria-label="Plus petit">A−</button><button data-taille=".1" aria-label="Plus grand" style="font-size:22px">A+</button><span class="txt">Pater noster</span></div>` +
       `<h2>Sauvegarde</h2><p class="doux">Le carnet reste sur ce téléphone. Garde une copie si tu en changes.</p><div class="bts"><button class="bt" data-sauve>Enregistrer une copie</button><label class="bt" style="cursor:pointer">Reprendre une copie<input type="file" id="reprise" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>` +
       `<p class="src">Textes de 1962 : projet Divinum Officium, licence MIT. Lectures de la forme Paul VI : AELF, chargées depuis leur site pour un usage personnel. Lectures quotidiennes : éditions anciennes libres de droits, la source est indiquée sous chaque texte. Images : gravures de Jacques Callot (1636), Julius Schnorr von Carolsfeld (1860) et Max Schmalzl, Très Riches Heures du duc de Berry, et portraits de Wikimedia Commons. Partitions : GregoBase.</p>`;
@@ -223,11 +223,28 @@ const ecrans = {
 const MINI = { Matutinum: 'h26', Laudes: 'h38', Prima: 'h44', Tertia: 'h48', Sexta: 'h52', Nona: 'h54', Vespera: 'h57', Completorium: 'h60' };
 const IPR = { matin: 's203', soir: 's208', angelus: 's162', regina: 's218', table: 's193', examen: 's198', avconf: 's200', apconf: 's188', avcom: 'hcene', apcom: 'c97-2', rosaire: 'c101-0', misericorde: 's223', michel: 's239', croix: 's215', michel13: 's239', souvenez: 'c97-3', salve: 'h60', tedeum: 's238', commun: 's186' };
 const IST = { I: 's213', XII: 's216', XIV: 's217' }, IMY = [[/joyeux/, 's166'], [/douloureux/, 's216'], [/glorieux/, 's218']];
+/* ---------- Objectifs du carnet : [clé, nom, précision, but de départ, maximum] ---------- */
+const BUTS = [['r', 'Oraison', 'Environ 15 minutes', 7, 7], ['o', 'Offices', 'Touche un jour pour les cocher', 0, 8], ['m', 'Messe', '', 1, 7], ['c', 'Confession', '', 1, 4], ['l', 'Lecture spirituelle', '', 0, 7], ['g', 'Chant', '', 0, 7]];
+const but = k => reg.buts?.[k] ?? BUTS.find(b => b[0] === k)[3];
+const butTexte = (k, v) => !v ? 'Pas d’objectif' : k === 'o' ? `${v} par jour` : k === 'c' ? `${v} fois par mois` : v === 7 ? 'Chaque jour' : `${v} fois par semaine`;
+function objectifs(J) { // la semaine en cours, du lundi au dimanche
+  const lun = plus(J, -((lire(J).getDay() + 6) % 7)), S = Array.from({ length: 7 }, (_, i) => plus(lun, i)), d = 'lmmjvsd';
+  return BUTS.map(([k, nom, prec, , max]) => {
+    const v = but(k), val = j => k === 'o' ? (note(j).o || []).length : note(j)[k] || 0;
+    const fait = k === 'c' ? Object.keys(carnet).filter(j => j.slice(0, 7) === J.slice(0, 7) && carnet[j].c).length : S.filter(j => k === 'o' ? val(j) >= (v || 1) : val(j)).length;
+    const vise = k === 'o' ? 7 : v, ok = v && fait >= vise;
+    const etat = k === 'c' ? `${fait} ce mois-ci` : v ? `${fait} jour${fait > 1 ? 's' : ''}${ok ? '' : ` sur ${vise}`} cette semaine` : fait ? `${fait} jour${fait > 1 ? 's' : ''} cette semaine` : '';
+    return `<section class="but"><h2>${nom}</h2><div class="hauteur"><button data-but="${k}" data-d="-1" aria-label="${nom} : baisser l’objectif"${v ? '' : ' disabled'}>−</button><b>${butTexte(k, v)}</b><button data-but="${k}" data-d="1" aria-label="${nom} : augmenter l’objectif"${v < max ? '' : ' disabled'}>+</button></div>` +
+      (k === 'c' ? `<button class="bt" data-fait="c" data-j="${J}" aria-pressed="${!!val(J)}">Je me suis confessé aujourd’hui</button>` : `<div class="sept-jours">${S.map((j, i) => { const n = val(j), plein = k === 'o' ? n && n >= (v || 1) : n; return `<button ${k === 'o' ? `data-voir="${j}"` : `data-fait="${k}" data-j="${j}"`} class="${plein ? 'plein' : n ? 'part' : ''}${j === J ? ' ajd' : ''}"${k === 'o' ? '' : ` aria-pressed="${!!n}"`} aria-label="${nom}, ${long(j)}${k === 'o' ? `, ${n} sur ${v || 8}` : ''}"${j > J ? ' disabled' : ''}>${k === 'o' && n ? n : d[i]}</button>`; }).join('')}</div>`) +
+      (etat || prec ? `<p class="doux">${[prec, ok ? `Objectif atteint : ${etat}` : etat].filter(Boolean).join('. ')}.</p>` : '') + '</section>';
+  }).join('');
+}
 /* Chant grégorien : dans chant.js */
 const CH = Chant({ $, $$, esc, fl, retour, navJour, charge, reg, regler, note, horsCal, lirejour: () => jour, cal: () => cal, affiche: g => affiche(g) });
 Object.assign(ecrans, CH.ecrans);
 const MYST = ['mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux', 'mystères joyeux', 'mystères douloureux', 'mystères glorieux'];
 const CROIX = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0V14M2 4.500H12" stroke="#A32A1C" stroke-width="2.600"/></svg>';
+const FLAMME = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0C7.500 3 11.500 5 11.500 9A4.500 4.500 0 0 1 2.500 9C2.500 6.800 4 6 4.600 4.200 5.600 4.800 6 5.400 6.200 6.200 7.200 4.600 7.400 2.400 7 0Z" fill="#C98A1B"/></svg>';
 const CLE = '<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="4.200" cy="4.200" r="2.900" fill="none" stroke="#24190F" stroke-width="2"/><path d="M6.300 6.300L13 13M10 10L12.500 7.500" stroke="#24190F" stroke-width="2"/></svg>';
 let mois = jour.slice(0, 7), choisi = jour;
 const bouton = (k, t, v, c = '') => `<button class="bt ${c}" data-note="${k}" aria-pressed="${!!v}">${t}</button>`;
@@ -277,7 +294,7 @@ async function affiche(garde) {
 addEventListener('hashchange', () => { if (/^#s\d+$/.test(location.hash)) return; affiche(); });
 const va = j => { jour = j; affiche(); };
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-saut],[data-jour],[data-auj],[data-note],[data-heure],[data-coche],[data-reg],[data-messe],[data-mois],[data-choix],[data-taille],[data-sauve],[data-encore],[data-installe]'); if (!b) return;
+  const b = e.target.closest('[data-saut],[data-jour],[data-auj],[data-note],[data-heure],[data-coche],[data-reg],[data-messe],[data-mois],[data-choix],[data-but],[data-fait],[data-voir],[data-taille],[data-sauve],[data-encore],[data-installe]'); if (!b) return;
   const d = b.dataset, carn = location.hash === '#carnet';
   if (d.saut) { e.preventDefault(); $('#' + d.saut)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
   else if (d.jour) va(plus(jour, +d.jour));
@@ -289,6 +306,9 @@ document.addEventListener('click', e => {
   else if (d.messe) { messes[jour] = +d.messe; affiche(true); }
   else if (d.mois) { const [a, m] = mois.split('-').map(Number); mois = iso(new Date(a, m - 1 + +d.mois, 1, 12)).slice(0, 7); affiche(true); }
   else if (d.choix) { choisi = d.choix; affiche(true); }
+  else if (d.but) { const m = BUTS.find(x => x[0] === d.but); regler('buts', { ...reg.buts, [d.but]: Math.max(0, Math.min(m[4], but(d.but) + +d.d)) }); affiche(true); }
+  else if (d.fait) { noter(d.j, d.fait); affiche(true); }
+  else if (d.voir) { choisi = d.voir; mois = choisi.slice(0, 7); regler('carnet', 'mois'); affiche(true).then?.(() => $('.mois ~ h2')?.scrollIntoView()); }
   else if (d.taille) { regler('t', Math.min(1.6, Math.max(.8, Math.round((reg.t + +d.taille) * 10) / 10))); taille(); }
   else if ('sauve' in d) sauve();
   else if ('encore' in d) affiche();
@@ -305,15 +325,16 @@ document.addEventListener('change', async e => {
         if (!/^\d{4}-\d\d-\d\d$/.test(j) || !x) continue;
         const a = note(j), o = new Set([...(a.o || []), ...(Array.isArray(x.o) ? x.o : [])]), y = {};
         if (o.size) y.o = HEURES.map(h => h[0]).filter(h => o.has(h));
-        for (const k of ['m', 'c', 'l', 'g']) if (a[k] || x[k]) y[k] = 1;
+        for (const k of ['m', 'c', 'l', 'g', 'r']) if (a[k] || x[k]) y[k] = 1;
         carnet[j] = y; n++;
       }
+      if (d.buts && typeof d.buts === 'object') regler('buts', Object.fromEntries(BUTS.filter(b => Number.isInteger(d.buts[b[0]])).map(b => [b[0], Math.max(0, Math.min(b[4], d.buts[b[0]]))])));
       ecrit('missel.carnet', carnet); affiche(true); avis(`Copie reprise : ${n} jour${n > 1 ? 's' : ''}.`);
     } catch { avis('Ce fichier n’est pas une copie du carnet.'); }
   }
 });
 async function sauve() {
-  const nom = `carnet-missel-${auj()}.json`, f = new File([JSON.stringify({ type: 'carnet-missel', v: 1, jours: carnet }, null, 1)], nom, { type: 'application/json' });
+  const nom = `carnet-missel-${auj()}.json`, f = new File([JSON.stringify({ type: 'carnet-missel', v: 1, jours: carnet, buts: reg.buts }, null, 1)], nom, { type: 'application/json' });
   try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'Carnet du missel' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); avis('Copie enregistrée dans les téléchargements.');
 }

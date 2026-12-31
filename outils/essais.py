@@ -47,12 +47,23 @@ with sync_playwright() as p:
     g.fill('#date','2031-01-01');g.wait_for_selector('[data-auj]');T('hors calendrier : message','Pas encore' in g.inner_text('h1'));g.click('[data-auj]');g.wait_for_timeout(300)
     g.evaluate("location.hash='carnet'");g.wait_for_selector('.taille');g.click('[data-taille=".1"]');T('texte agrandi',g.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--t')").strip()=='1.1')
     # lecture quotidienne
-    g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');ATT={'2027-01-04':('Catéchisme de saint Pie X',1),'2027-01-05':('Théologie',1),'2027-01-06':('Philosophie chrétienne',1),'2027-01-07':('Textes du magistère',1),'2027-01-08':('Vie spirituelle',None),'2027-01-09':('La Sainte Vierge',1),'2027-01-10':('Liturgie et sacrements',1),'2027-11-28':('L’Avent',0),'2027-12-19':('L’Avent',3),'2027-12-26':('Liturgie et sacrements',None),'2028-12-24':('L’Avent',7)}
+    g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');ATT={'2027-01-04':('Catéchisme de saint Pie X',1),'2027-01-05':('Théologie',1),'2027-01-06':('Pères de l’Église',49),'2027-01-13':('Philosophie chrétienne',1),'2027-01-07':('Textes du magistère',1),'2027-01-08':('Vie spirituelle',None),'2027-01-09':('La Sainte Vierge',1),'2027-01-10':('Liturgie et sacrements',1),'2027-11-28':('L’Avent',0),'2027-12-19':('L’Avent',3),'2027-12-26':('Liturgie et sacrements',None),'2028-12-24':('L’Avent',7)}
     mal=[]
     for j,(nom,i) in ATT.items():
         g.fill('#date',j);g.wait_for_timeout(250);th=next(t for t in IL['themes'] if t['nom']==nom);h1=g.inner_text('h1').replace('\xa0',' ')
         if g.inner_text('.theme')!=nom or (i is not None and h1!=th['l'][i][0].replace('\xa0',' ')) or len(g.inner_text('.lect'))<500: mal.append((j,nom,h1))
     T('lecture du bon thème chaque jour '+str(mal),not mal)
+    # Pères de l'Église : une fois par semaine, et aucune autre lecture n'est sautée
+    AJ=open('../app.js').read();CODE=''.join(re.findall(r'^const (?:iso|lire) = .*\n',AJ,re.M))+AJ[AJ.index('const ORDRE'):AJ.index('const auteur')]
+    r=g.evaluate('''async()=>{'''+CODE+'''const I=await(await fetch('data/lectures.json')).json(),av={...I,themes:I.themes.filter(t=>t.id!=='peres')},S={},P=[],E=[];
+      for(let d=new Date(2026,11,1);d<new Date(2029,0,1);d.setDate(d.getDate()+1)){const j=iso(d),[t,i]=lectureDu(j,I);
+        if(j<'2027-01-04'){if(lectureDu(j,av)+''!==t+','+i)E.push(j);continue}
+        if(t==='peres'){P.push([j,i]);continue} if(t==='avent')continue;
+        const T=I.themes.find(x=>x.id===t),r=T.ordre?T.ordre.indexOf(i):i; if(t!=='liturgie'&&S[t]!==undefined&&r!==(S[t]+1)%T.l.length)E.push(j+t); S[t]=r}
+      return {E,n:P.length,u:new Set(P.map(x=>x[1])).size,j:new Set(P.map(x=>lire(x[0]).getDay())).size,s:P.every((x,n)=>Math.floor(ecart(x[0],LUNDI0)/7)===n+1)}}''')
+    T('Pères de l’Église : une fois par semaine, rien de sauté '+str(r),r=={'E':[],'n':104,'u':104,'j':6,'s':True})
+    PE=json.load(open('../data/lecture-peres.json'));T('Pères de l’Église : 107 textes, tous avec source',len(PE)==107 and all(x['o'] in IL['oeuvres'] and 150<sum(len(p.split()) for p in x['p'])<680 for x in PE))
+    g.evaluate("location.hash='lectures-peres'");g.wait_for_selector('.titres');T('liste des Pères',g.locator('.titres a').count()==107);g.locator('.titres a').last.click();g.wait_for_selector('.lect');T('lecture d’un Père : tradition et source',"Tradition latine" in g.inner_text('main') and 'Divinum Officium' in g.inner_text('.src'))
     g.evaluate("location.hash='jour'");g.wait_for_selector('.heures');T('lecture du jour dans Aujourd’hui',g.locator('a[href="#lecture"] small').count()==1)
     g.evaluate("location.hash='lecture'");g.wait_for_selector('.lect');g.click('[data-note=l]');g.wait_for_timeout(200);T('lecture notée',g.inner_text('[data-note=l]')=='Lecture faite')
     g.evaluate("location.hash='lectures-theologie'");g.wait_for_selector('.titres');g.click('.titres a');g.wait_for_selector('.lect');T('lecture ouverte depuis la liste',g.inner_text('.retour')=='Théologie')

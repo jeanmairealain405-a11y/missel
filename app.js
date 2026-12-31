@@ -78,14 +78,17 @@ const penitence = (j, c) => {
   return lire(j).getDay() === 5 && c[3] !== '1re classe' ? 'Vendredi, jour de pénitence' : '';
 };
 /* ---------- Lecture quotidienne : un thème par jour de la semaine ---------- */
-const ORDRE = ['liturgie', 'catechisme', 'theologie', 'philosophie', 'magistere', 'spirituel', 'marie'], LUNDI0 = '2026-12-28';
+const ORDRE = ['liturgie', 'catechisme', 'theologie', 'philosophie', 'magistere', 'spirituel', 'marie'], LUNDI0 = '2026-12-28', PERES = [6, 3, 5, 1, 4, 2]; // jour des Pères de l'Église, différent chaque semaine à partir du 4 janvier 2027
 const ecart = (a, b) => Math.round((lire(a) - lire(b)) / 864e5);
 function lectureDu(j, I) { // toujours la même lecture pour une même date
   const d = lire(j).getDay(), sem = Math.floor(ecart(j, LUNDI0) / 7), noel = `${j.slice(0, 4)}-12-25`;
   if (!d && j < noel && ecart(noel, j) <= 28) { // les quatre dimanches de l'Avent
     const l = I.themes.find(t => t.id === 'avent').l; return ['avent', (((+j.slice(0, 4) - 2027) * 4 + 4 - Math.ceil(ecart(noel, j) / 7)) % l.length + l.length) % l.length];
   }
-  const t = I.themes.find(x => x.id === ORDRE[d]), n = t.l.length, i = (sem % n + n) % n;
+  const p = I.themes.find(x => x.id === 'peres'), aux = s => p && s > 0 ? PERES[s % 6] : -1;
+  if (aux(sem) === d) return ['peres', p.ordre[(sem - 1) % p.ordre.length]];
+  let s = sem; for (let k = 1; k < sem; k++) if (aux(k) === d) s--; // la lecture remplacée est lue la semaine suivante
+  const t = I.themes.find(x => x.id === ORDRE[d]), n = t.l.length, i = (s % n + n) % n;
   return [t.id, t.ordre ? t.ordre[i] : i];
 }
 const auteur = (I, x) => `${I.oeuvres[x.o].a}, ${I.oeuvres[x.o].o}`;
@@ -177,7 +180,7 @@ const ecrans = {
     const x = th && (await charge('lecture-' + t))[+i]; if (!x) return ecrans.lectures();
     const o = I.oeuvres[x.o], n = +i + 1 < th.l.length ? th.l[+i + 1] : null, suite = x.n && x.n[0] < x.n[1], lu = note(jour).l;
     const min = Math.max(1, Math.round(x.p.join(' ').split(/\s+/).length / 190));
-    return (libre ? retour('lectures-' + t, th.nom) : navJour() + `<p class="theme">${esc(th.nom)}</p>`) + `<h1>${esc(x.t)}</h1><p class="sous">${esc(auteur(I, x))}${x.s ? `<br>${esc(x.s)}` : ''}${x.n ? `, ${x.n[0]} sur ${x.n[1]}` : ''}<br>${min} minute${min > 1 ? 's' : ''} de lecture</p>` +
+    return (libre ? retour('lectures-' + t, th.nom) : navJour() + `<p class="theme">${esc(th.nom)}</p>`) + `<h1>${esc(x.t)}</h1><p class="sous">${esc(auteur(I, x))}${x.s ? `<br>${esc(x.s)}` : ''}${x.n ? `, ${x.n[0]} sur ${x.n[1]}` : ''}<br>${o.g ? `Tradition ${o.g === 'grec' ? 'grecque' : 'latine'}, ` : ''}${min} minute${min > 1 ? 's' : ''} de lecture</p>` +
       `<div class="txt lect">${pageLecture(x.p, x.o === 'cat')}</div>` +
       `<div class="bts"><button class="bt large" data-note="l" aria-pressed="${!!lu}">${lu ? 'Lecture faite' : 'J’ai fait ma lecture'}</button>${n ? `<a class="bt large" style="border-width:0" href="#lecture-${t}.${+i + 1}"><span>${suite ? 'Lire la suite' : 'Continuer : ' + esc(n[0])}</span>${fl(1)}</a>` : ''}</div>` +
       `<p style="margin-top:6px"><a class="bt" href="#lectures">Toutes les lectures</a></p>` +
@@ -185,13 +188,13 @@ const ecrans = {
   },
   async lectures(t) {
     const I = await charge('lectures'), th = I.themes.find(x => x.id === t);
-    if (!th) return retour('lecture', 'Lecture du jour') + `<h1>Toutes les lectures</h1><p class="sous">Des textes de l’Église, des saints et des docteurs, un thème par jour.</p><ul class="liste" style="margin-top:12px">${I.themes.map(x => `<li><a href="#lectures-${x.id}"><span>${esc(x.nom)}<small>${/^les/.test(x.jour) ? '' : 'le '}${x.jour}, ${x.l.length} lectures</small></span>${fl(1)}</a></li>`).join('')}</ul>`;
+    if (!th) return retour('lecture', 'Lecture du jour') + `<h1>Toutes les lectures</h1><p class="sous">Des textes de l’Église, des saints et des docteurs, un thème par jour. Une fois par semaine, un Père de l’Église prend la place du thème du jour.</p><ul class="liste" style="margin-top:12px">${I.themes.map(x => `<li><a href="#lectures-${x.id}"><span>${esc(x.nom)}<small>${/^(les|une)/.test(x.jour) ? '' : 'le '}${x.jour}, ${x.l.length} lectures</small></span>${fl(1)}</a></li>`).join('')}</ul>`;
     let avant = '', h = '';
     th.l.forEach((x, i) => {
       if (x[1] !== avant) { h += `${avant ? '</ul>' : ''}<h2>${esc(I.oeuvres[x[1]].a)}<small>${esc(I.oeuvres[x[1]].o)}</small></h2><ul class="liste">`; avant = x[1]; }
       if (!x[3] || x[3][0] === 1) h += `<li><a href="#lecture-${t}.${i}"><span>${esc(x[0])}${x[2] || x[3] ? `<small>${esc([x[2], x[3] && `${x[3][1]} pages`].filter(Boolean).join(', '))}</small>` : ''}</span>${fl(1)}</a></li>`;
     });
-    return retour('lectures', 'Toutes les lectures') + `<h1>${esc(th.nom)}</h1><div class="titres">${h}</ul></div>`;
+    return retour('lectures', 'Toutes les lectures') + `<h1>${esc(th.nom)}</h1>${t === 'peres' ? '<p class="sous">Les auteurs de tradition grecque d’abord, puis les latins.</p>' : ''}<div class="titres">${h}</ul></div>`;
   },
   async prieres() {
     const P = await charge('prieres'), g = [...new Set(P.map(p => p.g))];

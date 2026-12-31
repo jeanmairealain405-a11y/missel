@@ -197,11 +197,14 @@ if __name__=='__main__':
         D=sys.argv[-1].rstrip('/')+'/'
         for k in OEUVRES:
             if k not in('cat','imit','devote'): OEUVRES[k]['x']=1
-        idx=dict(oeuvres=OEUVRES,themes=[])
+        import peres
+        idx=dict(oeuvres={**OEUVRES,**peres.oeuvres()},themes=[])
         for th,nom,j in THEMES:
             json.dump(R[th],open(D+f'lecture-{th}.json','w'),ensure_ascii=False,separators=(',',':'))
             e=dict(id=th,nom=nom,jour=j,l=[[x['t'],x['o'],x['s']]+([x['n']] if 'n' in x else []) for x in R[th]])
             if th=='spirituel': e['ordre']=OR
             idx['themes'].append(e)
+        P=peres.lectures();json.dump(P,open(D+'lecture-peres.json','w'),ensure_ascii=False,separators=(',',':'))
+        idx['themes'].append(dict(id='peres',nom='Pères de l’Église',jour='une fois par semaine',l=[[x['t'],x['o'],x['s']] for x in P],ordre=peres.ordre()))
         json.dump(idx,open(D+'lectures.json','w'),ensure_ascii=False,separators=(',',':'))
         print({f:os.path.getsize(D+f)//1024 for f in sorted(os.listdir(D)) if f.startswith('lecture')})
